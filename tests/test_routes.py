@@ -1,0 +1,147 @@
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
+
+from contactus.config import Settings
+
+URL = "/contact/send/message"
+
+
+def test_prefix_and_status(client):
+    assert client.get("/status").status_code == 404
+    response = client.get("/contact/status")
+    assert response.json() == {"status": "ok"}
+    assert response.headers["cache-control"] == "no-store"
+    assert client.head("/contact/status").status_code == 200
+
+
+def test_quota_and_preflights(settings, providers, payload):
+    settings.submissions_per_minute = 1
+    with TestClient(providers.app(settings)) as client:
+        origin = "https://flowers.test"
+        headers = {"Origin": origin, "Access-Control-Request-Method": "POST"}
+        assert client.options(URL, headers=headers).headers["access-control-allow-origin"] == origin
+        assert client.post(URL, json=payload).status_code == 200
+        assert client.post(URL, json=payload).status_code == 429
+        assert client.get("/contact/status").status_code == 200
+        assert client.options(URL, headers=headers).status_code == 200
+        assert (
+            client.options(URL, headers={**headers, "Origin": "https://other.test"}).status_code
+            == 400
+        )
+    assert len(providers.tokens) == 1
+
+
+@pytest.mark.parametrize(
+    "data,mime,encoding,status",
+    [
+        ("{", "application/json", "identity", 400),
+        ("x" * 32769, "application/json", "identity", 413),
+        ("{}", "text/plain", "identity", 415),
+        ("{}", "application/json", "gzip", 415),
+    ],
+)
+def test_request_limits(client, providers, data, mime, encoding, status):
+    response = client.post(
+        URL, content=data, headers={"content-type": mime, "content-encoding": encoding}
+    )
+    assert response.status_code == status
+    assert response.json()["error"]
+    assert providers.tokens == []
+
+
+@pytest.mark.parametrize(
+    "patch,status,reason",
+    [
+        ({"origin": "malicious.test"}, 403, "forbidden-origin"),
+        ({"category": "tutor"}, 400, "invalid-category"),
+        ({"fields": []}, 400, "invalid-payload"),
+        ({"fields": {}}, 400, "missing-fields"),
+        ({"turnstileToken": None}, 400, "missing-cloudflare-token"),
+        ({"turnstileToken": "x" * 2049}, 400, "invalid-cloudflare-token"),
+    ],
+)
+def test_rejections_before_provider(client, payload, providers, patch, status, reason):
+    response = client.post(URL, json={**payload, **patch})
+    assert response.status_code == status
+    assert response.json()["reason"] == reason
+    assert not providers.tokens
+
+
+def test_fields(client, payload, providers):
+    payload["fields"]["email"] = "a..b@example.org"
+    assert client.post(URL, json=payload).json()["reason"] == "invalid-email"
+    payload["fields"]["email"] = "a@example.org"
+    payload["fields"]["message"] = "é" * 1001
+    assert client.post(URL, json=payload).json()["reason"] == "message-too-long"
+    payload["fields"]["message"] = "é" * 1000
+    payload["category"] = ""
+    assert client.post(URL, json=payload).status_code == 200
+    assert providers.emails[0][1]["to"] == [{"email": "admin@flowers.test"}]
+
+
+def test_tenant_isolation(client, payload, providers):
+    headers = {"Origin": "https://school.test"}
+    assert client.post(URL, json=payload, headers=headers).status_code == 403
+    assert not providers.tokens
+    payload.update(origin="school.test", category="tutor")
+    payload["fields"]["recipient"] = "user@example.org"
+    assert client.post(URL, json=payload, headers=headers).status_code == 200
+    key, mail = providers.emails[0]
+    assert key == "key-school.test"
+    assert mail["to"] == [{"email": "team@school.test"}]
+    assert "recipient" not in mail["params"]
+
+
+def test_settings_reject_mismatched_host(settings):
+    with pytest.raises(ValidationError):
+        Settings(consumers={"school.test": settings.consumers["flowers.test"]})
+
+
+def test_delivery_and_safe_tracing(client, payload, providers):
+    assert client.post(URL, json=payload).json() == {"status": "ok"}
+    key, mail = providers.emails[0]
+    assert key == "key-flowers.test"
+    assert mail["templateId"] == 1
+    assert mail["replyTo"] == {"email": "a@example.org"}
+    assert mail["params"] == dict(
+        origin="flowers.test",
+        name="Visitor",
+        message="Hello\nWorld",
+        category="delivery",
+        email="a@example.org",
+    )
+    (span,) = providers.spans.get_finished_spans()
+    assert [e.name for e in span.events] == [
+        "contact." + stage
+        for stage in (
+            "api.received",
+            "validation.succeeded",
+            "turnstile.requested",
+            "turnstile.succeeded",
+            "email.requested",
+            "email.accepted",
+            "api.succeeded",
+        )
+    ]
+    assert span.attributes["http.response.status_code"] == 200
+    for private in ["Visitor", "a@example.org", "Hello", "private-token", key]:
+        assert private not in span.to_json()
+
+
+def test_streaming_body_limit(client, providers):
+    pieces = (part for part in [b" " * 16384, b" " * 16384, b"{}"])
+    response = client.post(URL, content=pieces, headers={"content-type": "application/json"})
+    assert response.status_code == 413
+    assert not providers.tokens
+
+
+def test_same_message_isolated_by_hostname(client, providers, payload):
+    payload["category"] = "general"
+    assert client.post(URL, json=payload).status_code == 200
+    payload.update(origin="school.test", turnstileToken="different")
+    assert client.post(URL, json=payload).status_code == 200
+    assert [mail["to"][0]["email"] for _, mail in providers.emails] == [
+        "admin@flowers.test",
+        "admin@school.test",
+    ]
