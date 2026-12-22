@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+.venv*/
+*.sqlite*
+*.db*
+*.py[cod]
+__pycache__/
+.*_cache/
+dist/
+.coverage
+.idea/
+.vscode/
+request.json
