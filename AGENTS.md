@@ -1,5 +1,7 @@
 # ReactEdge Contact API
 
+Start with [capability.json](capability.json) for observable behaviour. For a behaviour change, update the relevant use case and its pytest references, then demonstrate the change with a failing test before implementing it. Keep implementation guidance in the service skills.
+
 For service implementation, review and tests, follow both [shared API standards](.agents/skills/api-service/SKILL.md) and [Python service guidance](.agents/skills/python-service/SKILL.md). For documentation-only changes, check the affected instructions and links.
 
 ## Contact API compatibility

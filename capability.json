@@ -1,0 +1,97 @@
+{
+  "id": "contact",
+  "service": "contact",
+  "description": "Accept verified website enquiries and route them to the intended site recipient.",
+  "useCases": [
+    {
+      "id": "status",
+      "description": "Check service availability at the configured prefix without consuming submission quota.",
+      "tests": [
+        "tests/test_routes.py::test_prefix_and_status",
+        "tests/test_routes.py::test_quota_and_preflights"
+      ]
+    },
+    {
+      "id": "quota",
+      "description": "Limit submissions per client IP while keeping allowed browser preflights available.",
+      "tests": [
+        "tests/test_routes.py::test_quota_and_preflights"
+      ]
+    },
+    {
+      "id": "input",
+      "description": "Reject malformed or unsupported requests, JSON over 32 KiB and invalid enquiry fields. Allow up to 2,000 UTF-8 bytes after message cleanup.",
+      "tests": [
+        "tests/test_routes.py::test_request_limits",
+        "tests/test_routes.py::test_streaming_body_limit",
+        "tests/test_routes.py::test_fields",
+        "tests/test_routes.py::test_rejections_before_provider"
+      ]
+    },
+    {
+      "id": "site",
+      "description": "Reject unknown sites, categories outside the selected site and mismatched browser origins before verification.",
+      "tests": [
+        "tests/test_routes.py::test_rejections_before_provider",
+        "tests/test_routes.py::test_tenant_isolation"
+      ]
+    },
+    {
+      "id": "verification",
+      "description": "Require a valid Turnstile result for the claimed hostname. Never send mail when verification fails or is unavailable.",
+      "tests": [
+        "tests/test_routes.py::test_rejections_before_provider",
+        "tests/test_providers.py::test_verification_failures",
+        "tests/test_providers.py::test_replayed_token"
+      ]
+    },
+    {
+      "id": "routing",
+      "description": "Use the site's credentials and category recipient or its default recipient. Ignore visitor-supplied delivery addresses.",
+      "tests": [
+        "tests/test_routes.py::test_tenant_isolation",
+        "tests/test_routes.py::test_fields",
+        "tests/test_routes.py::test_same_message_isolated_by_hostname"
+      ]
+    },
+    {
+      "id": "acceptance",
+      "description": "Confirm an enquiry only after Brevo accepts it. Report rejected or uncertain delivery without automatic retries.",
+      "tests": [
+        "tests/test_routes.py::test_delivery_and_safe_tracing",
+        "tests/test_providers.py::test_mail_failures_do_not_retry"
+      ]
+    },
+    {
+      "id": "duplicates",
+      "description": "Allow one delivery attempt per site and enquiry in 15 minutes, including concurrent submissions and restarts after timeouts. Allow identical enquiries on different sites.",
+      "tests": [
+        "tests/test_persistence.py::test_concurrent_claim_and_expiry",
+        "tests/test_providers.py::test_timeout_persists_across_restart",
+        "tests/test_routes.py::test_same_message_isolated_by_hostname",
+        "tests/test_providers.py::test_duplicate_after_acceptance"
+      ]
+    },
+    {
+      "id": "storage",
+      "description": "Stop before sending if duplicate protection is unavailable.",
+      "tests": [
+        "tests/test_persistence.py::test_storage_failure_is_controlled"
+      ]
+    },
+    {
+      "id": "disconnect",
+      "description": "Record a client disconnect during delivery without sending a second message.",
+      "tests": [
+        "tests/test_disconnect.py::test_disconnect_during_delivery"
+      ]
+    },
+    {
+      "id": "privacy",
+      "description": "Trace submission outcomes without including visitor text, email addresses, tokens or provider keys.",
+      "tests": [
+        "tests/test_routes.py::test_delivery_and_safe_tracing"
+      ]
+    }
+  ]
+}

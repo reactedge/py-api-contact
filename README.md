@@ -71,6 +71,8 @@ Check the site's widget category values before switching. A category without a r
 
 ## Verification
 
+[capability.json](capability.json) lists the promises made to visitors, site owners and operators. Each use case links to pytest tests. Run a reference with `uv run --frozen pytest tests/test_providers.py::test_duplicate_after_acceptance`. The suite checks that references resolve. Review the assertions separately to confirm they cover the promise.
+
 ```sh
 uv lock --check
 uv run --frozen ruff check .

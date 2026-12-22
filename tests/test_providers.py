@@ -75,3 +75,10 @@ def test_replayed_token(client, payload, providers):
     events = providers.spans.get_finished_spans()[-1].events
     assert "contact.duplicate.detected" in [e.name for e in events]
     assert len(providers.emails) == 1
+
+
+def test_duplicate_after_acceptance(client, payload, providers):
+    assert client.post(URL, json=payload).status_code == 200
+    payload["turnstileToken"] = "fresh"
+    assert client.post(URL, json=payload).status_code == 409
+    assert len(providers.emails) == 1
