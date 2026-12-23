@@ -35,3 +35,28 @@ def test_observation_wraps_cors_and_limits(settings, providers, prefix):
     assert span.name == "contact.submit"
     assert span.attributes["http.response.status_code"] == 415
     assert not providers.tokens
+
+
+def test_startup_error(capsys):
+    failure = RuntimeError("private credential")
+    with (
+        patch("contactus.main.start_server", side_effect=failure),
+        pytest.raises(SystemExit) as exc,
+    ):
+        run()
+    assert exc.value.code == 1
+    assert exc.value.__cause__ is failure
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert output.err == "Contact API failed to start: RuntimeError\n"
+
+
+@pytest.mark.parametrize("signal", [KeyboardInterrupt(), SystemExit(3)])
+def test_process_exit_passes_through(signal, capsys):
+    with (
+        patch("contactus.main.start_server", side_effect=signal),
+        pytest.raises(type(signal)) as exc,
+    ):
+        run()
+    assert exc.value is signal
+    assert capsys.readouterr().err == ""
