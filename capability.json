@@ -25,7 +25,7 @@
       "layer": "main",
       "status": "implemented",
       "target": "Validate configuration at startup, initialise storage, reuse the provider client and flush tracing at shutdown.",
-      "tests": ["test_entry_point", "test_startup_error", "test_process_exit_passes_through", "test_missing_credentials", "test_local_example", "test_otlp_http_flushes_on_shutdown"]
+      "tests": ["test_entry_point", "test_server_passes_created_app_to_initialiser", "test_factory_failure_releases_own_tracing", "test_factory_failure_leaves_injected_tracing_with_caller", "test_startup_error", "test_process_exit_passes_through", "test_missing_credentials", "test_local_example", "test_otlp_http_flushes_on_shutdown"]
     },
     {
       "id": "request-admission",

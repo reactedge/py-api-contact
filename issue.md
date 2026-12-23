@@ -49,6 +49,6 @@ Only the invalid port reached the Python entry-point catch in these cases. Keep 
 - **Binding.** Node calls `app.listen(port)` and used the unspecified IPv6 address in this run. Python binds to `127.0.0.1`. Verify the reverse proxy can reach the listener in each deployment before changing the bind address.
 - **Readiness.** Uvicorn logged application startup completion before the occupied port failed to bind. Use the actual HTTP status endpoint to check reachability. This check alone does not establish storage or provider health.
 - **Stopping.** After GET /status returned 200, SIGINT produced exit 0 in both services. SIGTERM produced exit 0 in Node. Uvicorn completed shutdown and re-raised SIGTERM, reported as -15 by the Python subprocess caller. Check how the deployed process manager classifies that stop.
-- **Cleanup boundary.** Node explicitly shuts down tracing on initialisation failure. Python's lifespan finally block covers failures once lifespan starts. Review ownership if the application factory raises after setting up tracing but before entering lifespan.
+- **Cleanup boundary.** Node explicitly shuts down tracing on initialisation failure. Python's lifespan finally block covers failures once lifespan starts. The server now shuts down tracing it created if FastAPI construction or application configuration fails. In that case the caller retains ownership of an injected provider. See [startup tests](tests/test_startup.py).
 
 Repeat shutdown tests during an in-flight submission using a fake provider before deciding whether any change is needed.
