@@ -9,10 +9,13 @@ Install uv and run the following in a fresh checkout.
 ```sh
 uv sync --frozen --group dev
 cp -n .env.example .env
+# Edit .env using the settings below before starting the service.
 uv run --frozen contact-api
 ```
 
-Check `curl http://127.0.0.1:8001/contact/status`. The example includes a prefix of `/contact`. Without a configured prefix the routes are `/status` and `/send/message`. The placeholder credentials are for startup and health checks only. Run the tests to exercise submissions offline.
+Check `curl http://127.0.0.1:8001/status` with the sample's empty prefix. For local startup only, set `CONTACT_ALLOWED_ORIGINS=localhost`, use `http://localhost:3000` for `FRONTEND_URL`, set both provider credentials to `replace-me`, and use `sender@example.org` and `owner@example.org` for the sender and administrator. Remove `OTEL_HOST` if no collector is running. Use the offline tests for submissions.
+
+[capability.json](capability.json) maps current behaviour to tests and describes the remaining migration and recovery targets.
 
 ## Widget contract
 
@@ -47,7 +50,15 @@ Errors include `error` and may include `reason` and allowlisted verification `er
 
 ## Migrating a site
 
-Set `CONSUMERS` to a JSON object keyed by lowercase hostnames without schemes or ports. See [.env.example](.env.example) for two independent sites. Inject secrets through the deployment environment. Do not commit credentials or expose provider keys to the widget.
+### One configuration shared by a site's hostnames
+
+[.env.example](.env.example) matches the [Trade Club Node sample](https://github.com/reactedge/trade-club/blob/main/contact-api/.env.sample) exactly. Replace the example hostname list and blank credentials before startup. Use comma-separated hostnames in `CONTACT_ALLOWED_ORIGINS` and exact comma-separated browser origins in `FRONTEND_URL`. Python checks that each hostname has a matching origin and vice versa. All aliases share the same credentials and routing.
+
+The default category list follows Trade Club. Set `CONTACT_CATEGORIES` to a JSON array to match another site's form. For My Florist use `CONTACT_CATEGORIES='["","general","bouquet","delivery","availability","privacy"]'`. Supply `CONTACT_CATEGORY_RECIPIENTS` as a JSON object keyed by allowed category. Set an absolute `CONTACT_SUBMISSIONS_DB` path to reuse the intended database regardless of working directory.
+
+### Multiple independent websites
+
+An explicit nonempty `CONSUMERS` object takes precedence over flat site settings. Use lowercase hostname keys without ports. Each object requires the settings below, including its own category list. The optional `template_id` defaults to 1. Inject secrets through the deployment environment. Do not commit credentials or expose provider keys to the widget.
 
 | Existing setting | New location |
 | --- | --- |
@@ -67,7 +78,7 @@ Check the site's widget category values before switching. A category without a r
 - Configure a writable persistent file via `CONTACT_SUBMISSIONS_DB`. The schema and hashes follow the existing Node service. For a single-site cutover, stop writes and back up the database before reusing it. For separate old databases, drain outstanding attempts for 15 minutes before switching to a new shared file. Do not split live submissions across separate stores.
 - A claim precedes the delivery attempt and survives failures, timeouts and restarts. There is no automatic resend. The database holds digests and expiry timestamps. Expired claims are removed on the next claim.
 - `SUBMISSIONS_PER_MINUTE` defaults to 30 attempts per client IP per fixed minute across sites in each process. Health and preflight requests are exempt. Configure trusted proxy forwarding and a shared upstream quota before scaling horizontally.
-- Set `OTEL_ENDPOINT` to an OTLP/gRPC collector, for example `http://localhost:4317` for local development. Without it, export is disabled. Set `OTEL_SERVICE_NAME` and `OTEL_VERSION` to identify the deployment. Traces record outcomes and correlation IDs without submitted text or credentials.
+- Use `OTEL_HOST` for OTLP/HTTP (the exporter appends `/v1/traces`). For existing Python deployments, `OTEL_ENDPOINT` takes precedence and selects an OTLP/gRPC collector, for example `http://localhost:4317` for local development. Without either setting, export is disabled. Set `OTEL_SERVICE_NAME` and `OTEL_VERSION` to identify the deployment. Traces record outcomes and correlation IDs without submitted text or credentials.
 
 ## Verification
 

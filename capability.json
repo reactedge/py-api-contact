@@ -1,0 +1,90 @@
+{
+  "id": "contactus",
+  "service": "reactedge-contact",
+  "description": "Receive verified website enquiries, route them to the intended business and account for delivery attempts.",
+  "contract": {
+    "prefix": "SERVICE_PREFIX",
+    "status": "GET /status",
+    "submit": "POST /send/message",
+    "request": ["origin", "category", "fields", "turnstileToken"],
+    "deliveredFields": ["name", "email", "message"],
+    "success": "HTTP 200 on submission means Brevo accepted the request. Inbox delivery is unconfirmed."
+  },
+  "reviewOrder": ["environment", "main", "middleware", "router", "controller", "model", "lib"],
+  "capabilities": [
+    {
+      "id": "environment-compatibility",
+      "layer": "environment",
+      "status": "partial",
+      "current": "Read flat Node settings or an explicit CONSUMERS map. Require matching hostnames and browser origins. Support OTLP over HTTP and gRPC.",
+      "target": "Verify each site's origin list, category policy, provider settings, telemetry and database path against its Node deployment before switching traffic.",
+      "tests": ["test_local_example", "test_flat_mismatch_rejected", "test_node_http_endpoint"]
+    },
+    {
+      "id": "service-lifecycle",
+      "layer": "main",
+      "status": "implemented",
+      "target": "Validate configuration at startup, initialise storage, reuse the provider client and flush tracing at shutdown.",
+      "tests": ["test_empty_consumers_rejected", "test_local_example", "test_otlp_grpc_flushes_on_shutdown"]
+    },
+    {
+      "id": "request-admission",
+      "layer": "middleware",
+      "status": "implemented",
+      "target": "Enforce a 32 KiB JSON body limit and a per-process IP quota shared across sites. Exempt status and preflight requests from submission quotas.",
+      "tests": ["test_request_limits", "test_streaming_body_limit", "test_quota_and_preflights"]
+    },
+    {
+      "id": "route-compatibility",
+      "layer": "router",
+      "status": "implemented",
+      "target": "Preserve the configurable prefix, status and submission paths and the existing success response.",
+      "tests": ["test_prefix_and_status", "test_delivery_and_safe_tracing"]
+    },
+    {
+      "id": "submission-outcome",
+      "layer": "controller",
+      "status": "implemented",
+      "target": "Return success only after provider acceptance and distinguish client disconnection from the email outcome.",
+      "tests": ["test_disconnect_during_delivery", "test_mail_failures_do_not_retry", "test_delivery_and_safe_tracing"]
+    },
+    {
+      "id": "consumer-isolation",
+      "layer": "model",
+      "status": "implemented",
+      "target": "Check browser origin when present, verify the Turnstile hostname and resolve categories, credentials and recipients from server settings.",
+      "tests": ["test_tenant_isolation", "test_verification_failures", "test_rejections_before_provider"]
+    },
+    {
+      "id": "form-contract",
+      "layer": "model",
+      "status": "partial",
+      "current": "Validate name, email and message. Limit the cleaned message to 2000 UTF-8 bytes. Extra fields are ignored.",
+      "target": "Define a policy for every submitted field so a generated form cannot silently discard business data.",
+      "tests": ["test_fields"]
+    },
+    {
+      "id": "duplicate-prevention",
+      "layer": "model",
+      "status": "partial",
+      "current": "Atomically claim each verified enquiry for 15 minutes. A failed or uncertain send also holds the claim.",
+      "target": "Keep one enquiry across retries and restarts. Allow controlled recovery from confirmed rejection without blindly resending an uncertain attempt. Preserve independent submissions across sites.",
+      "tests": ["test_concurrent_claim_and_expiry", "test_same_message_isolated_by_hostname", "test_timeout_persists_across_restart", "test_legacy_sqlite_hash"]
+    },
+    {
+      "id": "business-data-recovery",
+      "layer": "model",
+      "status": "planned",
+      "current": "SQLite stores expiring hashes only. The original message cannot be recovered.",
+      "target": "Recover the enquiry and its delivery history for the authorised business within an agreed retention period. Prove restoration after a crash and from a backup, prevent unintended resends and test deletion at expiry.",
+      "tests": []
+    },
+    {
+      "id": "provider-and-storage-errors",
+      "layer": "lib",
+      "status": "implemented",
+      "target": "Return controlled errors for verification, mail and persistence failures. Keep credentials, submitted text and provider bodies out of traces.",
+      "tests": ["test_storage_failure_is_controlled", "test_verification_failures", "test_mail_failures_do_not_retry", "test_delivery_and_safe_tracing"]
+    }
+  ]
+}

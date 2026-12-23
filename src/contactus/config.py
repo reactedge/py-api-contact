@@ -35,9 +35,37 @@ class Consumer(BaseModel):
         return self
 
 
+def split_list(value: str) -> list[str]:
+    return [item.strip() for item in value.split(",") if item.strip()]
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
-    consumers: dict[str, Consumer] = Field(min_length=1)
+    consumers: dict[str, Consumer] = Field(
+        default_factory=dict, min_length=1, validate_default=False
+    )
+    frontend_url: str = "http://localhost:3000"
+    contact_allowed_origins: str = ""
+    cloudflare_turnstile_secret: SecretStr = SecretStr("")
+    brevo_api_key: SecretStr = SecretStr("")
+    contact_sender_email: str = ""
+    admin_email: str = ""
+    contact_category_recipients: dict[str, str] = Field(default_factory=dict)
+    contact_categories: set[str] = {
+        "",
+        "one-to-one",
+        "group",
+        "availability",
+        "general",
+        "listing",
+        "correction",
+        "privacy",
+        "tutor-online",
+        "tutor-in-person",
+        "tutor-both",
+        "tutor-unsure",
+    }
+    otel_host: str | None = None
     contact_submissions_db: Path = Path("contact-submissions.sqlite")
     service_prefix: str = Field(default="", pattern=r"^(/[A-Za-z0-9_-]+)*$")
     port: int = Field(default=8001, gt=0, le=65535)
@@ -47,8 +75,35 @@ class Settings(BaseSettings):
     otel_service_name: str = "reactedge-contact"
     otel_version: str = "0.1.0"
 
+    def _flat_consumers(self) -> dict[str, Consumer]:
+        hosts = split_list(self.contact_allowed_origins.lower())
+        if not hosts:
+            raise ValueError("Set CONTACT_ALLOWED_ORIGINS or CONSUMERS")
+        grouped: dict[str, list[str]] = {host: [] for host in hosts}
+        for origin in split_list(self.frontend_url):
+            hostname = urlsplit(origin).hostname
+            if not hostname or hostname not in grouped:
+                raise ValueError("FRONTEND_URL must use a CONTACT_ALLOWED_ORIGINS hostname")
+            grouped[hostname].append(origin)
+        if not all(grouped.values()):
+            raise ValueError("Include a FRONTEND_URL for every allowed hostname")
+        return {
+            host: Consumer(
+                origins=origins,
+                categories=self.contact_categories,
+                turnstile_secret=self.cloudflare_turnstile_secret,
+                brevo_api_key=self.brevo_api_key,
+                sender=self.contact_sender_email,
+                recipient=self.admin_email,
+                category_recipients=self.contact_category_recipients,
+            )
+            for host, origins in grouped.items()
+        }
+
     @model_validator(mode="after")
     def check_sites(self) -> Self:
+        if not self.consumers:
+            self.consumers = self._flat_consumers()
         for host, site in self.consumers.items():
             for origin in site.origins:
                 url = urlsplit(origin)

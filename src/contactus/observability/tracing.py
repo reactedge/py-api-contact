@@ -1,4 +1,5 @@
 from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
+from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter as HTTPExporter
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
@@ -16,4 +17,7 @@ def setup_tracing(settings: Settings) -> TracerProvider:
             endpoint=settings.otel_endpoint, insecure=settings.otel_endpoint.startswith("http://")
         )
         provider.add_span_processor(BatchSpanProcessor(exporter))
+    elif settings.otel_host:
+        endpoint = settings.otel_host.rstrip("/") + "/v1/traces"
+        provider.add_span_processor(BatchSpanProcessor(HTTPExporter(endpoint=endpoint)))
     return provider
