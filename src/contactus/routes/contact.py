@@ -6,6 +6,7 @@ from contactus.controller.contact_handler import ContactHandler, get_handler
 from contactus.model.contact.contracts import ContactRequest, Success
 
 router = APIRouter()
+SUBMISSIONS_PER_MINUTE = 30
 
 
 @router.post("/send/message")

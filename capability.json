@@ -25,14 +25,14 @@
       "layer": "main",
       "status": "implemented",
       "target": "Validate configuration at startup, initialise storage, reuse the provider client and flush tracing at shutdown.",
-      "tests": ["test_missing_credentials", "test_local_example", "test_otlp_http_flushes_on_shutdown"]
+      "tests": ["test_entry_point", "test_missing_credentials", "test_local_example", "test_otlp_http_flushes_on_shutdown"]
     },
     {
       "id": "request-admission",
       "layer": "middleware",
       "status": "implemented",
       "target": "Enforce a 32 KiB JSON body limit and a per-process IP quota. Exempt status and preflight requests from submission quotas.",
-      "tests": ["test_request_limits", "test_streaming_body_limit", "test_quota_and_preflights"]
+      "tests": ["test_observation_wraps_cors_and_limits", "test_request_limits", "test_streaming_body_limit", "test_quota_and_preflights"]
     },
     {
       "id": "route-compatibility",
