@@ -2,7 +2,7 @@ import sqlite3
 from asyncio import to_thread
 from contextlib import suppress
 
-from contactus.config import Consumer
+from contactus.config import Settings
 from contactus.lib.errors import ContactError
 from contactus.observability.events import event
 
@@ -16,36 +16,35 @@ from .turnstile import TurnstileVerifier
 class ContactSubmission:
     def __init__(
         self,
-        sites: dict[str, Consumer],
+        settings: Settings,
         verifier: TurnstileVerifier,
         attempts: SubmissionAttempts,
         sender: EnquirySender,
     ):
-        self._sites = sites
+        self._settings = settings
         self._verifier = verifier
         self._attempts = attempts
         self._sender = sender
 
-    def _validate(self, body: ContactRequest, origin: str | None) -> tuple[Consumer, Enquiry, str]:
+    def _validate(self, body: ContactRequest, origin: str | None) -> tuple[Enquiry, str]:
         token = body.token
         if not token or not token.strip():
             raise ContactError(400, "missing-cloudflare-token", "Missing Cloudflare token")
-        site = self._sites.get(body.origin.strip().lower())
-        if site is None or (origin is not None and origin not in site.origins):
+        if not self._settings.allows(body.origin.strip().lower(), origin):
             raise ContactError(403, "forbidden-origin", "Forbidden")
-        enquiry = Enquiry.parse(body, site)
+        enquiry = Enquiry.parse(body)
         if len(token) > 2048:
             raise ContactError(400, "invalid-cloudflare-token", "Invalid Cloudflare token")
-        return site, enquiry, token
+        return enquiry, token
 
     async def submit(self, body: ContactRequest, origin: str | None) -> None:
         try:
-            site, enquiry, token = self._validate(body, origin)
+            enquiry, token = self._validate(body, origin)
         except ContactError as exc:
             event("validation.failed", exc.reason)
             raise
         event("validation.succeeded")
-        await self._verify(token, enquiry.origin, site)
+        await self._verify(token, enquiry.origin)
         if not await to_thread(self._attempts.claim, enquiry, token):
             event("duplicate.detected", "duplicate-submission")
             raise ContactError(
@@ -53,12 +52,12 @@ class ContactSubmission:
                 "duplicate-submission",
                 "An email submission has already been attempted for this enquiry",
             )
-        await self._sender.send(enquiry, site)
+        await self._sender.send(enquiry, self._settings)
 
-    async def _verify(self, token: str, host: str, site: Consumer) -> None:
+    async def _verify(self, token: str, host: str) -> None:
         event("turnstile.requested")
         try:
-            await self._verifier.verify(token, host, site)
+            await self._verifier.verify(token, host, self._settings)
         except ContactError as exc:
             event("turnstile.failed", exc.reason)
             if "timeout-or-duplicate" in (exc.errors or []):

@@ -1,8 +1,6 @@
+import httpx
 import pytest
 from fastapi.testclient import TestClient
-from pydantic import ValidationError
-
-from contactus.config import Settings
 
 URL = "/contact/send/message"
 
@@ -15,13 +13,15 @@ def test_prefix_and_status(client):
     assert client.head("/contact/status").status_code == 200
 
 
-def test_quota_and_preflights(settings, providers, payload):
-    settings.submissions_per_minute = 1
+def test_quota_and_preflights(settings, providers, payload, monkeypatch):
+    monkeypatch.setattr("contactus.access.traffic.monotonic", lambda: 60)
     with TestClient(providers.app(settings)) as client:
         origin = "https://flowers.test"
         headers = {"Origin": origin, "Access-Control-Request-Method": "POST"}
         assert client.options(URL, headers=headers).headers["access-control-allow-origin"] == origin
         assert client.post(URL, json=payload).status_code == 200
+        for _ in range(29):
+            assert client.post(URL, json={}).status_code == 400
         assert client.post(URL, json=payload).status_code == 429
         assert client.get("/contact/status").status_code == 200
         assert client.options(URL, headers=headers).status_code == 200
@@ -80,22 +80,17 @@ def test_fields(client, payload, providers):
     assert providers.emails[0][1]["to"] == [{"email": "admin@flowers.test"}]
 
 
-def test_tenant_isolation(client, payload, providers):
+def test_recipient_resolution(client, payload, providers):
     headers = {"Origin": "https://school.test"}
     assert client.post(URL, json=payload, headers=headers).status_code == 403
     assert not providers.tokens
-    payload.update(origin="school.test", category="tutor")
+    headers = {"Origin": "https://flowers.test"}
     payload["fields"]["recipient"] = "user@example.org"
     assert client.post(URL, json=payload, headers=headers).status_code == 200
     key, mail = providers.emails[0]
-    assert key == "key-school.test"
-    assert mail["to"] == [{"email": "team@school.test"}]
+    assert key == "key-flowers.test"
+    assert mail["to"] == [{"email": "team@flowers.test"}]
     assert "recipient" not in mail["params"]
-
-
-def test_settings_reject_mismatched_host(settings):
-    with pytest.raises(ValidationError):
-        Settings(consumers={"school.test": settings.consumers["flowers.test"]})
 
 
 def test_delivery_and_safe_tracing(client, payload, providers):
@@ -108,7 +103,7 @@ def test_delivery_and_safe_tracing(client, payload, providers):
         origin="flowers.test",
         name="Visitor",
         message="Hello\nWorld",
-        category="delivery",
+        category="listing",
         email="a@example.org",
     )
     (span,) = providers.spans.get_finished_spans()
@@ -139,9 +134,10 @@ def test_streaming_body_limit(client, providers):
 def test_same_message_isolated_by_hostname(client, providers, payload):
     payload["category"] = "general"
     assert client.post(URL, json=payload).status_code == 200
+    providers.verification = httpx.Response(200, json={"success": True, "hostname": "school.test"})
     payload.update(origin="school.test", turnstileToken="different")
     assert client.post(URL, json=payload).status_code == 200
     assert [mail["to"][0]["email"] for _, mail in providers.emails] == [
         "admin@flowers.test",
-        "admin@school.test",
+        "admin@flowers.test",
     ]
