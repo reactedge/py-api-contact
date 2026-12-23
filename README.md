@@ -13,7 +13,7 @@ cp -n .env.example .env
 uv run --frozen contact-api
 ```
 
-Check `curl http://127.0.0.1:8001/status` with the sample's empty prefix. For local startup only, set `CONTACT_ALLOWED_ORIGINS=localhost`, use `http://localhost:3000` for `FRONTEND_URL`, set both provider credentials to `replace-me`, and use `sender@example.org` and `owner@example.org` for the sender and administrator. The default trace collector is at `http://localhost:4318`. Use the offline tests for submissions.
+Check `curl http://127.0.0.1:8001/status` with the sample's empty prefix. For local startup only, set `CONTACT_ALLOWED_ORIGINS=localhost`, use `http://localhost:3000` for `FRONTEND_URL`, set both provider credentials to `replace-me`, and use `sender@example.org` and `owner@example.org` for the sender and administrator. Tracing export is disabled by default. Use the offline tests for submissions.
 
 [capability.json](capability.json) maps current behaviour to tests and describes the remaining migration and recovery targets.
 
@@ -50,7 +50,7 @@ Errors include `error` and may include `reason` and allowlisted verification `er
 
 ## Migrating a site
 
-Use one flat `.env` per deployment. The [example](.env.example) matches the [Trade Club Node sample](https://github.com/reactedge/trade-club/blob/main/contact-api/.env.sample) and Café French Club sample byte for byte. Replace the sample domains and empty values before starting.
+Use one flat `.env` per deployment. Fill in the credentials, sender, administrator and allowed origins in the [example](.env.example).
 
 - `FRONTEND_URL` lists exact browser origins, including scheme and optional port. `CONTACT_ALLOWED_ORIGINS` lists lowercase hostnames. Both accept comma-separated values. For browser submissions, the origin must be listed and its hostname must match the submitted hostname. Turnstile must confirm that hostname.
 - Set `CLOUDFLARE_TURNSTILE_SECRET`, `BREVO_API_KEY`, `CONTACT_SENDER_EMAIL` and `ADMIN_EMAIL` on the server. All allowed hostnames share these values and Brevo template 1. The optional `BREVO_ENDPOINT` overrides the Brevo URL and takes precedence over the legacy spelling `BREVO_ENDOINT`.
@@ -62,7 +62,7 @@ Use one flat `.env` per deployment. The [example](.env.example) matches the [Tra
 - Configure a writable persistent file via `CONTACT_SUBMISSIONS_DB`. The schema and hashes follow the existing Node service. For a single-site cutover, stop writes and back up the database before reusing it. Use an absolute path to avoid changing databases when the working directory changes.
 - A claim precedes the delivery attempt and survives failures, timeouts and restarts. There is no automatic resend. The database holds digests and expiry timestamps. Expired claims are removed on the next claim.
 - The existing submission limit is 30 attempts per client IP per fixed minute per process. Health and preflight requests are exempt.
-- Set `OTEL_HOST` and `OTEL_SERVICE_NAME` for OTLP/HTTP. The exporter appends `/v1/traces` to the collector URL.
+- Set `HOST`, `PORT` and `SUBMISSIONS_PER_MINUTE` as needed. For optional OTLP/gRPC export, replace the previous `OTEL_HOST` setting with `OTEL_ENDPOINT` (for example `http://localhost:4317`). Configure `OTEL_SERVICE_NAME` and `OTEL_VERSION` for identification.
 
 ## Verification
 

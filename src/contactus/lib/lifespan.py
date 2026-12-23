@@ -27,7 +27,10 @@ def lifespan(
                 app.state.submission = ContactSubmission(
                     settings, TurnstileVerifier(client), attempts, EnquirySender(client)
                 )
-                yield
+                try:
+                    yield
+                finally:
+                    del app.state.submission
         finally:
             await asyncio.to_thread(provider.shutdown)
 

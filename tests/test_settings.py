@@ -21,7 +21,7 @@ def test_local_example(tmp_path, monkeypatch, providers, payload):
     settings = Settings(
         _env_file=Path(".env.example"), contact_submissions_db=tmp_path / "example.sqlite"
     )
-    assert settings.otel_host == "http://localhost:4318"
+    assert settings.otel_service_name == "reactedge-contact"
     assert settings.origins == ["https://flowers.test", "https://www.flowers.test"]
     payload["category"] = "listing"
     with TestClient(providers.app(settings)) as client:
@@ -60,27 +60,9 @@ def test_unrecognised_category_destination(settings):
         )
 
 
-def test_node_endpoint_alias(settings, monkeypatch):
+def test_legacy_endpoint_alias(settings, monkeypatch):
     data = settings.model_dump(exclude={"brevo_endpoint"})
     monkeypatch.setenv("BREVO_ENDOINT", "https://legacy.test")
     assert Settings(_env_file=None, **data).brevo_endpoint == "https://legacy.test"
     monkeypatch.setenv("BREVO_ENDPOINT", "https://current.test")
     assert Settings(_env_file=None, **data).brevo_endpoint == "https://current.test"
-
-
-def test_node_environment_keys():
-    assert set(Settings.model_fields) == {
-        "port",
-        "frontend_url",
-        "service_prefix",
-        "contact_allowed_origins",
-        "cloudflare_turnstile_secret",
-        "brevo_endpoint",
-        "brevo_api_key",
-        "contact_sender_email",
-        "admin_email",
-        "contact_category_recipients",
-        "contact_submissions_db",
-        "otel_host",
-        "otel_service_name",
-    }

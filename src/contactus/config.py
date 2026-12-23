@@ -32,6 +32,8 @@ def split_list(value: str) -> list[str]:
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
+    host: str = "127.0.0.1"
+    submissions_per_minute: int = Field(default=30, gt=0)
     port: int = Field(default=8001, gt=0, le=65535)
     frontend_url: str = "http://localhost:3000"
     service_prefix: str = Field(default="", pattern=r"^(/[A-Za-z0-9_-]+)*$")
@@ -46,8 +48,9 @@ class Settings(BaseSettings):
     admin_email: str
     contact_category_recipients: dict[str, str] = Field(default_factory=dict)
     contact_submissions_db: Path = Path("contact-submissions.sqlite")
-    otel_host: str = "http://localhost:4318"
-    otel_service_name: str = "tradehome-contact"
+    otel_endpoint: str | None = None
+    otel_service_name: str = "reactedge-contact"
+    otel_version: str = "0.1.0"
 
     @property
     def origins(self) -> list[str]:
