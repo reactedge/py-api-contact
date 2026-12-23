@@ -15,25 +15,17 @@ from contactus.main import create_app
 
 @pytest.fixture
 def settings(tmp_path):
-    sites = {
-        host: dict(
-            origins=["https://" + host],
-            categories=["", "general", category],
-            sender="hello@" + host,
-            recipient="admin@" + host,
-            category_recipients={category: "team@" + host},
-            turnstile_secret="secret-" + host,
-            brevo_api_key="key-" + host,
-        )
-        for host, category in [("flowers.test", "delivery"), ("school.test", "tutor")]
-    }
     return Settings(
         _env_file=None,
-        consumers=sites,
+        frontend_url="https://flowers.test,https://school.test",
+        contact_allowed_origins="flowers.test,school.test",
+        contact_sender_email="hello@flowers.test",
+        admin_email="admin@flowers.test",
+        contact_category_recipients={"listing": "team@flowers.test"},
+        cloudflare_turnstile_secret="secret-flowers.test",
+        brevo_api_key="key-flowers.test",
         service_prefix="/contact",
         contact_submissions_db=tmp_path / "test.sqlite",
-        otel_endpoint=None,
-        submissions_per_minute=30,
     )
 
 
@@ -41,7 +33,7 @@ def settings(tmp_path):
 def payload():
     return {
         "origin": "flowers.test",
-        "category": "delivery",
+        "category": "listing",
         "fields": {
             "name": "<b>Visitor</b>",
             "email": "a@example.org",

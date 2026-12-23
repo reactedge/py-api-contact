@@ -16,22 +16,22 @@
       "id": "environment-compatibility",
       "layer": "environment",
       "status": "partial",
-      "current": "Read flat Node settings or an explicit CONSUMERS map. Require matching hostnames and browser origins. Support OTLP over HTTP and gRPC.",
+      "current": "Use one flat Node configuration per deployment, the Trade Club categories and OTLP over HTTP.",
       "target": "Verify each site's origin list, category policy, provider settings, telemetry and database path against its Node deployment before switching traffic.",
-      "tests": ["test_local_example", "test_flat_mismatch_rejected", "test_node_http_endpoint"]
+      "tests": ["test_local_example", "test_invalid_browser_origin", "test_node_endpoint_alias"]
     },
     {
       "id": "service-lifecycle",
       "layer": "main",
       "status": "implemented",
       "target": "Validate configuration at startup, initialise storage, reuse the provider client and flush tracing at shutdown.",
-      "tests": ["test_empty_consumers_rejected", "test_local_example", "test_otlp_grpc_flushes_on_shutdown"]
+      "tests": ["test_missing_credentials", "test_local_example", "test_otlp_http_flushes_on_shutdown"]
     },
     {
       "id": "request-admission",
       "layer": "middleware",
       "status": "implemented",
-      "target": "Enforce a 32 KiB JSON body limit and a per-process IP quota shared across sites. Exempt status and preflight requests from submission quotas.",
+      "target": "Enforce a 32 KiB JSON body limit and a per-process IP quota. Exempt status and preflight requests from submission quotas.",
       "tests": ["test_request_limits", "test_streaming_body_limit", "test_quota_and_preflights"]
     },
     {
@@ -49,11 +49,11 @@
       "tests": ["test_disconnect_during_delivery", "test_mail_failures_do_not_retry", "test_delivery_and_safe_tracing"]
     },
     {
-      "id": "consumer-isolation",
+      "id": "recipient-resolution",
       "layer": "model",
       "status": "implemented",
-      "target": "Check browser origin when present, verify the Turnstile hostname and resolve categories, credentials and recipients from server settings.",
-      "tests": ["test_tenant_isolation", "test_verification_failures", "test_rejections_before_provider"]
+      "target": "Verify the allowed hostname and Turnstile result. Use the category recipient or fall back to ADMIN_EMAIL. Ignore visitor-supplied recipients.",
+      "tests": ["test_recipient_resolution", "test_fields", "test_verification_failures", "test_rejections_before_provider"]
     },
     {
       "id": "form-contract",
@@ -68,7 +68,7 @@
       "layer": "model",
       "status": "partial",
       "current": "Atomically claim each verified enquiry for 15 minutes. A failed or uncertain send also holds the claim.",
-      "target": "Keep one enquiry across retries and restarts. Allow controlled recovery from confirmed rejection without blindly resending an uncertain attempt. Preserve independent submissions across sites.",
+      "target": "Keep one enquiry across retries and restarts. Allow controlled recovery from confirmed rejection without blindly resending an uncertain attempt. Preserve independent submissions across allowed hostnames.",
       "tests": ["test_concurrent_claim_and_expiry", "test_same_message_isolated_by_hostname", "test_timeout_persists_across_restart", "test_legacy_sqlite_hash"]
     },
     {

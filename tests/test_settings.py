@@ -8,7 +8,6 @@ from contactus.config import Settings
 
 
 def test_local_example(tmp_path, monkeypatch, providers, payload):
-    monkeypatch.delenv("CONSUMERS", raising=False)
     for name, value in {
         "FRONTEND_URL": "https://flowers.test, https://www.flowers.test",
         "CONTACT_ALLOWED_ORIGINS": "flowers.test,www.flowers.test",
@@ -23,7 +22,7 @@ def test_local_example(tmp_path, monkeypatch, providers, payload):
         _env_file=Path(".env.example"), contact_submissions_db=tmp_path / "example.sqlite"
     )
     assert settings.otel_host == "http://localhost:4318"
-    assert settings.consumers["www.flowers.test"].origins == ["https://www.flowers.test"]
+    assert settings.origins == ["https://flowers.test", "https://www.flowers.test"]
     payload["category"] = "listing"
     with TestClient(providers.app(settings)) as client:
         assert client.get("/status").status_code == 200
@@ -42,23 +41,46 @@ def test_local_example(tmp_path, monkeypatch, providers, payload):
     assert providers.emails[0][1]["to"] == [{"email": "list@flowers.test"}]
 
 
-def test_empty_consumers_rejected():
+def test_missing_credentials(settings):
     with pytest.raises(ValidationError):
-        Settings(_env_file=None, consumers={})
+        Settings.model_validate({**settings.model_dump(), "brevo_api_key": ""})
 
 
-def test_flat_mismatch_rejected():
+def test_invalid_browser_origin(settings):
     with pytest.raises(ValidationError, match="FRONTEND_URL"):
-        Settings(
-            _env_file=None,
-            contact_allowed_origins="flowers.test",
-            frontend_url="https://other.test",
+        Settings.model_validate(
+            {**settings.model_dump(), "frontend_url": "https://flowers.test/path"}
         )
 
 
 def test_unrecognised_category_destination(settings):
-    site = settings.consumers["flowers.test"]
     with pytest.raises(ValidationError):
-        type(site).model_validate(
-            {**site.model_dump(), "category_recipients": {"no": "test@example.org"}}
+        Settings.model_validate(
+            {**settings.model_dump(), "contact_category_recipients": {"no": "test@example.org"}}
         )
+
+
+def test_node_endpoint_alias(settings, monkeypatch):
+    data = settings.model_dump(exclude={"brevo_endpoint"})
+    monkeypatch.setenv("BREVO_ENDOINT", "https://legacy.test")
+    assert Settings(_env_file=None, **data).brevo_endpoint == "https://legacy.test"
+    monkeypatch.setenv("BREVO_ENDPOINT", "https://current.test")
+    assert Settings(_env_file=None, **data).brevo_endpoint == "https://current.test"
+
+
+def test_node_environment_keys():
+    assert set(Settings.model_fields) == {
+        "port",
+        "frontend_url",
+        "service_prefix",
+        "contact_allowed_origins",
+        "cloudflare_turnstile_secret",
+        "brevo_endpoint",
+        "brevo_api_key",
+        "contact_sender_email",
+        "admin_email",
+        "contact_category_recipients",
+        "contact_submissions_db",
+        "otel_host",
+        "otel_service_name",
+    }

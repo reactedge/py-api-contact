@@ -32,7 +32,7 @@ def create_app(
     app.include_router(status.router, prefix=prefix)
     app.include_router(contact.router, prefix=prefix)
     submit = prefix + "/send/message"
-    app.add_middleware(RequestLimits, traffic=Traffic(submit, config.submissions_per_minute))
+    app.add_middleware(RequestLimits, traffic=Traffic(submit, 30))
     setup_cors(app, config)
     app.add_middleware(Observation, provider=provider, submit=submit)
     return app
@@ -40,4 +40,4 @@ def create_app(
 
 def run() -> None:
     config = Settings()
-    uvicorn.run(create_app(config), host=config.host, port=config.port, access_log=False)
+    uvicorn.run(create_app(config), host="127.0.0.1", port=config.port, access_log=False)
