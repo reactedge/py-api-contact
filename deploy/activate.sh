@@ -4,7 +4,7 @@ umask 077
 
 api_dir=$1
 release_dir=$2
-service=reactedge-contact-api
+service=py-contact-api
 current="$api_dir/current"
 launcher="$api_dir/run.sh"
 export PATH="$HOME/.local/bin:$PATH"
