@@ -1,0 +1,91 @@
+name: Deploy Shared Contact API
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: contact-production
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    uses: ./.github/workflows/checks.yml
+
+  release:
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: reactedge
+
+    env:
+      SSH_HOST: ${{ secrets.WIDGET_SSH_HOST }}
+      SSH_USER: ${{ secrets.WIDGET_SSH_USER }}
+      API_DIR: /var/www/${{ github.event.repository.name }}
+      RELEASE_ID: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify release is from main
+        run: |
+          set -euo pipefail
+          git fetch origin refs/heads/main:refs/remotes/origin/main
+          git merge-base --is-ancestor HEAD origin/main
+
+      - name: Setup SSH
+        env:
+          SSH_KEY: ${{ secrets.WIDGET_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.WIDGET_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          : "${SSH_HOST:?Missing WIDGET_SSH_HOST}"
+          : "${SSH_USER:?Missing WIDGET_SSH_USER}"
+          : "${SSH_KEY:?Missing WIDGET_SSH_KEY}"
+          : "${SSH_KNOWN_HOSTS:?Missing WIDGET_SSH_KNOWN_HOSTS}"
+
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_ed25519 ~/.ssh/known_hosts
+
+      - name: Stage API release
+        run: |
+          set -euo pipefail
+          release_dir="$API_DIR/releases/$RELEASE_ID"
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes "$SSH_USER@$SSH_HOST" \
+            "bash -s -- '$API_DIR' '$release_dir'" << 'REMOTE'
+          set -euo pipefail
+          umask 077
+          api_dir=$1
+          release_dir=$2
+          test "$(id -u)" -ne 0
+          test -r "$api_dir/.env" || { echo "Configure server-side API .env first" >&2; exit 1; }
+          test ! -e "$release_dir"
+          mkdir -p "$release_dir"
+          REMOTE
+
+          rsync -az --no-owner --no-group \
+            -e 'ssh -o BatchMode=yes -o StrictHostKeyChecking=yes' \
+            --exclude '/.env*' \
+            --exclude '/.venv/' \
+            --exclude '/.agents/' \
+            --exclude '/tests/' \
+            --exclude '/dist/' \
+            --exclude '.*_cache/' \
+            --exclude '__pycache__/' \
+            ./ "$SSH_USER@$SSH_HOST:$release_dir/"
+
+      - name: Install, activate and verify API
+        run: |
+          set -euo pipefail
+          release_dir="$API_DIR/releases/$RELEASE_ID"
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes "$SSH_USER@$SSH_HOST" \
+            "bash '$release_dir/deploy/activate.sh' '$API_DIR' '$release_dir'"
