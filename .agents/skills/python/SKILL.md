@@ -14,6 +14,7 @@ description: Design, implement, refactor or review Python features using ReactEd
 ## Encapsulation and composition
 
 - Use a class when related operations share state, dependencies or rules that must hold across calls. Inject stable collaborators through the constructor. Keep them private and expose operations named for the caller's intent. Keep per-request data local to the call.
+- Prefer placing a helper on the class that owns the rule it implements. Use an instance method when it needs instance data. Consider a private `@staticmethod` such as `Settings._check_hostname(host, origins)` when all inputs are explicit and the helper needs no instance or class state.
 - Compose a parent class from smaller classes that each own a clear responsibility. The parent can hold their data, coordinate their behaviour or delegate work to them.
 
 ## One class per file
