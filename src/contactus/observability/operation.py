@@ -9,7 +9,7 @@ from .events import event
 
 
 class Observation:
-    def __init__(self, app: ASGIApp, provider: TracerProvider, submit: str):
+    def __init__(self, app: ASGIApp, provider: TracerProvider, submit: str) -> None:
         self._app = app
         self._tracer = provider.get_tracer("contactus")
         self._submit = submit

@@ -1,11 +1,8 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from contactus.config import Settings
 
-
-def setup_cors(app: FastAPI, settings: Settings) -> None:
-    origins = settings.origins
+def setup_cors(app: FastAPI, origins: list[str]) -> None:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=origins,

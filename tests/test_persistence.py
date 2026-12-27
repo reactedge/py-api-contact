@@ -5,7 +5,7 @@ from contactus.model.contact.enquiry import Enquiry
 from contactus.model.contact.submission_attempts import SubmissionAttempts
 
 
-def test_concurrent_claim_and_expiry(tmp_path):
+def test_concurrent_claim_and_expiry(tmp_path) -> None:
     now = 1000
     db = SubmissionAttempts(tmp_path / "claims.sqlite", lambda: now)
     db.initialise()
@@ -24,7 +24,7 @@ def test_concurrent_claim_and_expiry(tmp_path):
     assert not db.has_token(token)
 
 
-def test_storage_failure_is_controlled(client, settings, payload, providers):
+def test_storage_failure_is_controlled(client, settings, payload, providers) -> None:
     settings.contact_submissions_db.unlink()
     response = client.post("/contact/send/message", json=payload)
     assert response.status_code == 500
@@ -32,7 +32,7 @@ def test_storage_failure_is_controlled(client, settings, payload, providers):
     assert not providers.emails
 
 
-def test_legacy_sqlite_hash(tmp_path):
+def test_legacy_sqlite_hash(tmp_path) -> None:
     import sqlite3
     from contextlib import closing
     from hashlib import sha256

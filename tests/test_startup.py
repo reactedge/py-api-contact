@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from contactus.main import run
 
 
-def test_entry_point(settings, providers):
+def test_entry_point(settings, providers) -> None:
     app = providers.app(settings)
     with (
         patch("contactus.main.Settings", return_value=settings),
@@ -19,7 +19,7 @@ def test_entry_point(settings, providers):
 
 
 @pytest.mark.parametrize("prefix", ["", "/contact", "/api/contact"])
-def test_observation_wraps_cors_and_limits(settings, providers, prefix):
+def test_observation_wraps_cors_and_limits(settings, providers, prefix) -> None:
     settings.service_prefix = prefix
     origin = "https://flowers.test"
     with TestClient(providers.app(settings)) as client:
@@ -37,7 +37,7 @@ def test_observation_wraps_cors_and_limits(settings, providers, prefix):
     assert not providers.tokens
 
 
-def test_submission_lifetime(settings, providers):
+def test_submission_lifetime(settings, providers) -> None:
     app = providers.app(settings)
     with TestClient(app):
         assert app.state.submission is not None

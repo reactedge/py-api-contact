@@ -3,7 +3,7 @@ from dataclasses import asdict
 
 import httpx
 
-from contactus.config import Consumer
+from contactus.config import Delivery
 from contactus.lib.errors import ContactError
 from contactus.observability.events import event
 
@@ -17,14 +17,15 @@ def uncertain(timeout: bool) -> ContactError:
 
 
 class EnquirySender:
-    def __init__(self, client: httpx.AsyncClient):
+    def __init__(self, client: httpx.AsyncClient, endpoint: str) -> None:
+        self._endpoint = endpoint
         self._client = client
 
-    async def send(self, enquiry: Enquiry, site: Consumer, endpoint: str) -> None:
+    async def send(self, enquiry: Enquiry, delivery: Delivery) -> None:
         event("email.requested")
         status = None
         try:
-            status = await self._submit(enquiry, site, endpoint)
+            status = await self._submit(enquiry, delivery)
             if status >= 500:
                 raise uncertain(status == 504)
             if status != 201:
@@ -34,21 +35,20 @@ class EnquirySender:
             raise
         event("email.accepted", status=status)
 
-    async def _submit(self, enquiry: Enquiry, site: Consumer, endpoint: str) -> int:
-        recipient = site.category_recipients.get(enquiry.category, site.recipient)
+    async def _submit(self, enquiry: Enquiry, delivery: Delivery) -> int:
         payload = {
-            "templateId": site.template_id,
-            "sender": {"email": site.sender},
-            "to": [{"email": recipient}],
+            "templateId": delivery.template_id,
+            "sender": {"email": delivery.sender},
+            "to": [{"email": delivery.recipient}],
             "replyTo": {"email": enquiry.email},
             "params": asdict(enquiry),
         }
         try:
             async with asyncio.timeout(10):
                 response = await self._client.post(
-                    endpoint,
+                    self._endpoint,
                     json=payload,
-                    headers={"api-key": site.brevo_api_key.get_secret_value()},
+                    headers={"api-key": delivery.api_key.get_secret_value()},
                 )
         except (TimeoutError, httpx.TimeoutException):
             raise uncertain(True) from None

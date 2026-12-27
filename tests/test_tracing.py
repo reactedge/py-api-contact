@@ -8,13 +8,13 @@ from opentelemetry.proto.collector.trace.v1 import trace_service_pb2_grpc as rpc
 from contactus.main import create_app
 
 
-def test_otlp_grpc_flushes_on_shutdown(settings, monkeypatch):
+def test_otlp_grpc_flushes_on_shutdown(settings, monkeypatch) -> None:
     monkeypatch.setenv("OTEL_TRACES_SAMPLER", "always_on")
     monkeypatch.delenv("OTEL_TRACES_SAMPLER_ARG", raising=False)
     batches = []
 
     class Collector(rpc.TraceServiceServicer):
-        def Export(self, request, context):
+        def Export(self, request, context) -> messages.ExportTraceServiceResponse:
             batches.extend(request.resource_spans)
             return messages.ExportTraceServiceResponse()
 

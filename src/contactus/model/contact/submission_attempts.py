@@ -17,7 +17,7 @@ def digest(value: str) -> str:
 class SubmissionAttempts:
     """One connection per operation. Keep the existing Node SQLite keys and epoch milliseconds."""
 
-    def __init__(self, path: Path, clock: Callable[[], float] = time.time):
+    def __init__(self, path: Path, clock: Callable[[], float] = time.time) -> None:
         self._path = path
         self._clock = clock
 
@@ -45,11 +45,13 @@ class SubmissionAttempts:
             return result.rowcount == 1
 
     def has_token(self, token: str) -> bool:
-        with closing(sqlite3.connect(self._path, timeout=1)) as db:
-            return (
-                db.execute(
+        # Replay detection only adds telemetry. Preserve the verification rejection on failure.
+        try:
+            with closing(sqlite3.connect(self._path, timeout=1)) as db:
+                row = db.execute(
                     "SELECT 1 FROM submission_attempts WHERE token_hash=? AND expires_at>?",
                     (digest(token), int(self._clock() * 1000)),
                 ).fetchone()
-                is not None
-            )
+                return row is not None
+        except sqlite3.Error:
+            return False

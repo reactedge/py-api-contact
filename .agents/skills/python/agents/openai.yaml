@@ -1,0 +1,4 @@
+interface:
+  display_name: "Python"
+  short_description: "Apply ReactEdge Python design and review practices"
+  default_prompt: "Use $python to review this Python feature for cohesion, delegation and testable behaviour."

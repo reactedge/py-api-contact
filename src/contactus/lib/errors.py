@@ -6,7 +6,9 @@ from contactus.observability.events import event
 
 
 class ContactError(Exception):
-    def __init__(self, status: int, reason: str, message: str, errors: list[str] | None = None):
+    def __init__(
+        self, status: int, reason: str, message: str, errors: list[str] | None = None
+    ) -> None:
         super().__init__(message)
         self.status = status
         self.reason = reason

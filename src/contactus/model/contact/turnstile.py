@@ -1,8 +1,8 @@
 import asyncio
 
 import httpx
+from pydantic import SecretStr
 
-from contactus.config import Consumer
 from contactus.lib.errors import ContactError
 
 KNOWN = {
@@ -23,16 +23,16 @@ def unavailable(code: str) -> ContactError:
 
 
 class TurnstileVerifier:
-    def __init__(self, client: httpx.AsyncClient):
+    def __init__(self, client: httpx.AsyncClient) -> None:
         self._client = client
 
-    async def verify(self, token: str, host: str, site: Consumer) -> None:
+    async def verify(self, token: str, host: str, secret: SecretStr) -> None:
         try:
             async with asyncio.timeout(5):
                 response = await self._client.post(
                     "https://challenges.cloudflare.com/turnstile/v0/siteverify",
                     data={
-                        "secret": site.turnstile_secret.get_secret_value(),
+                        "secret": secret.get_secret_value(),
                         "response": token,
                     },
                 )

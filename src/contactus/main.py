@@ -21,7 +21,9 @@ def create_app(
     tracing: TracerProvider | None = None,
 ) -> FastAPI:
     config = settings or Settings()
-    provider = tracing or setup_tracing(config)
+    provider = tracing or setup_tracing(
+        config.otel_service_name, config.otel_version, config.otel_endpoint
+    )
     app = FastAPI(
         lifespan=lifespan(config, provider, transport), openapi_url=None, redirect_slashes=False
     )
@@ -33,7 +35,7 @@ def create_app(
     app.add_middleware(
         RequestLimits, traffic=contact.traffic(prefix, config.submissions_per_minute)
     )
-    setup_cors(app, config)
+    setup_cors(app, config.origins)
     app.add_middleware(Observation, provider=provider, submit=prefix + contact.PATH)
     return app
 

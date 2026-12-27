@@ -25,7 +25,7 @@ async def read_json(request: Request) -> bytes:
 
 
 class RequestLimits:
-    def __init__(self, app: ASGIApp, traffic: Traffic):
+    def __init__(self, app: ASGIApp, traffic: Traffic) -> None:
         self._app = app
         self._traffic = traffic
 
