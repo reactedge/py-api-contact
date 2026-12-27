@@ -25,7 +25,7 @@ jobs:
     env:
       SSH_HOST: ${{ secrets.WIDGET_SSH_HOST }}
       SSH_USER: ${{ secrets.WIDGET_SSH_USER }}
-      API_DIR: /var/www/py-api-contact
+      API_DIR: /var/www/${{ github.event.repository.name }}
       RELEASE_ID: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
 
     steps:
