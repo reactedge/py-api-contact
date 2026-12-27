@@ -19,6 +19,7 @@
         "tests/test_routes.py::test_rejections_before_provider",
         "tests/test_routes.py::test_fields",
         "tests/test_routes.py::test_request_limits",
+        "tests/test_routes.py::test_request_at_body_limit",
         "tests/test_routes.py::test_streaming_body_limit",
         "tests/test_providers.py::test_verification_failures",
         "tests/test_providers.py::test_replayed_token",

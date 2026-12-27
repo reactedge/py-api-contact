@@ -5,7 +5,7 @@ from fastapi import Depends, Request
 from contactus.lib.errors import ContactError
 from contactus.model.contact.contracts import ContactRequest, Success
 from contactus.model.contact.submission import ContactSubmission
-from contactus.observability.events import event
+from contactus.observability.events import ContactEvent
 
 
 def get_submission(request: Request) -> ContactSubmission:
@@ -23,7 +23,7 @@ async def send_message(
     except ContactError:
         raise
     except Exception:
-        event("processing.failed", "internal-error")
+        ContactEvent.record("processing.failed", "internal-error")
         raise ContactError(500, "internal-error", "Unable to process request") from None
     finally:
         if await request.is_disconnected():

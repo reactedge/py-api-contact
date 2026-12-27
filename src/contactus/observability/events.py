@@ -19,6 +19,6 @@ class ContactEvent:
             attrs["contact.email.provider.http.status_code"] = self.provider_status
         span.add_event("contact." + self.stage, attrs)
 
-
-def event(stage: str, reason: str = "", status: int | None = None) -> None:
-    ContactEvent(stage, reason, status).observe()
+    @classmethod
+    def record(cls, stage: str, reason: str = "", status: int | None = None) -> None:
+        cls(stage, reason, status).observe()

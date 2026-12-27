@@ -3,7 +3,7 @@ from asyncio import to_thread
 from pydantic import SecretStr
 
 from contactus.lib.errors import ContactError
-from contactus.observability.events import event
+from contactus.observability.events import ContactEvent
 
 from ..contracts import ContactRequest
 from .attempts import SubmissionAttempts
@@ -29,12 +29,12 @@ class ContactSubmission:
         try:
             enquiry, token, site = self._validator.validate(body, origin)
         except ContactError as exc:
-            event("validation.failed", exc.reason)
+            ContactEvent.record("validation.failed", exc.reason)
             raise
-        event("validation.succeeded")
+        ContactEvent.record("validation.succeeded")
         await self._verify(token, enquiry.origin, site.turnstile_secret)
         if not await to_thread(self._attempts.claim, enquiry, token):
-            event("duplicate.detected", "duplicate-submission")
+            ContactEvent.record("duplicate.detected", "duplicate-submission")
             raise ContactError(
                 409,
                 "duplicate-submission",
@@ -43,13 +43,13 @@ class ContactSubmission:
         await self._sender.send(enquiry, site.delivery_for(enquiry.category))
 
     async def _verify(self, token: str, host: str, secret: SecretStr) -> None:
-        event("turnstile.requested")
+        ContactEvent.record("turnstile.requested")
         try:
             await self._verifier.verify(token, host, secret)
         except ContactError as exc:
-            event("turnstile.failed", exc.reason)
+            ContactEvent.record("turnstile.failed", exc.reason)
             if "timeout-or-duplicate" in (exc.errors or []):
                 if await to_thread(self._attempts.has_token, token):
-                    event("duplicate.detected")
+                    ContactEvent.record("duplicate.detected")
             raise
-        event("turnstile.succeeded")
+        ContactEvent.record("turnstile.succeeded")

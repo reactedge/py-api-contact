@@ -1,3 +1,4 @@
+import re
 from html.parser import HTMLParser
 
 
@@ -31,3 +32,12 @@ class PlainText(HTMLParser):
         parser.feed(value)
         parser.close()
         return "".join(parser._parts)
+
+    @classmethod
+    def single_line(cls, value: str) -> str:
+        return re.sub(r"[\x00-\x1f\x7f-\x9f]+", " ", cls.clean(value)).strip()
+
+    @classmethod
+    def multiline(cls, value: str) -> str:
+        text = cls.clean(value).replace("\r\n", "\n").replace("\r", "\n")
+        return re.sub(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]", "", text).strip()
