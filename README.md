@@ -136,6 +136,19 @@ The hostname keys replace `CONTACT_ALLOWED_ORIGINS`. The API checks any browser 
 - The existing submission limit is 30 attempts per client IP per fixed minute per process. Health and preflight requests are exempt.
 - Set `HOST`, `PORT` and `SUBMISSIONS_PER_MINUTE` as needed. For optional OTLP/gRPC export, replace the previous `OTEL_HOST` setting with `OTEL_ENDPOINT` (for example `http://localhost:4317`). Configure `OTEL_SERVICE_NAME` and `OTEL_VERSION` for identification.
 
+## Deploying with GitHub Actions
+
+The deployment workflow (`.github/workflows/deploy.yml`) runs on `v*` tags or manually after the reusable checks pass. It stages the release under `/var/www/${{ github.event.repository.name }}/releases/` and calls `deploy/activate.sh`. Keep the production `.env` and persistent SQLite database outside release directories. The deployment user must have `uv`, Python 3.13 and PM2 available.
+
+Configure the **reactedge** GitHub Actions environment with `WIDGET_SSH_HOST`, `WIDGET_SSH_USER`, `WIDGET_SSH_KEY`, and `WIDGET_SSH_KNOWN_HOSTS`. To establish the last secret:
+
+1. From a trusted administrative machine, obtain the server's SSH public host key (for example `ssh-keyscan -t ed25519 YOUR_SSH_HOST > known_hosts`).
+2. **Verify its fingerprint independently** against the server's authoritative SSH host public key or a previously trusted fingerprint. Use `ssh-keygen -lf known_hosts` to display the scanned fingerprint; a scan alone is not authentication.
+3. After verification, copy the exact `known_hosts` line(s) into the GitHub environment secret `WIDGET_SSH_KNOWN_HOSTS`, preserving the hostname used by `WIDGET_SSH_HOST`. For a non-default SSH port, use the matching `[hostname]:port` format.
+4. The workflow writes the secret to `~/.ssh/known_hosts` and uses `StrictHostKeyChecking=yes`. Rotate the secret when the server's verified SSH host key changes.
+
+Do not collect host keys with `ssh-keyscan` inside the deployment workflow: that would silently trust whichever server answered at deployment time. The SSH **host** public key is distinct from the deployment user's SSH **client** private key.
+
 ## Verification
 
 ```sh
