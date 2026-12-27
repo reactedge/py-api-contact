@@ -17,6 +17,67 @@ Check `curl http://127.0.0.1:8001/status` with the sample's empty prefix. The ex
 
 [capability.json](capability.json) maps each capability available to a Next.js app to the tests that verify it. For example, run `uv run --frozen pytest tests/test_routes.py::test_prefix_and_status` to check service status.
 
+## Try sending a message with curl
+
+Start the [local test server](tests/curl_server.py) from the repository root. It uses fake Turnstile and Brevo responses, so no email leaves your machine. It listens on port 8001 and discards its temporary database when stopped.
+
+```sh
+uv run --frozen python tests/curl_server.py
+```
+
+Run the following requests in a second terminal. The test token works only with the fake verifier.
+
+### send_message
+
+```sh
+curl -sS -w '\nHTTP %{http_code}\n' http://127.0.0.1:8001/send/message \
+  -H 'Content-Type: application/json' \
+  -H 'Origin: https://flowers.test' \
+  -d '{
+    "origin": "flowers.test",
+    "category": "delivery",
+    "fields": {"name": "Alex", "email": "alex@example.org", "message": "Do you deliver on Sundays?"},
+    "turnstileToken": "test-token"
+  }'
+```
+
+Expect HTTP 200 and `{"status":"ok"}`. Repeating this request within 15 minutes returns HTTP 409. Restart the test server to reset duplicate protection.
+
+### send_message_with_invalid_payload
+
+The request omits the required `fields` object.
+
+```sh
+curl -sS -w '\nHTTP %{http_code}\n' http://127.0.0.1:8001/send/message \
+  -H 'Content-Type: application/json' \
+  -H 'Origin: https://flowers.test' \
+  -d '{
+    "origin": "flowers.test",
+    "category": "delivery",
+    "turnstileToken": "test-token"
+  }'
+```
+
+Expect HTTP 400 and `{"error":"Invalid payload","reason":"invalid-payload"}`.
+
+### send_message_from_forbidden_origin
+
+The browser origin differs from the website named in the payload.
+
+```sh
+curl -sS -w '\nHTTP %{http_code}\n' http://127.0.0.1:8001/send/message \
+  -H 'Content-Type: application/json' \
+  -H 'Origin: https://other.test' \
+  -d '{
+    "origin": "flowers.test",
+    "category": "delivery",
+    "fields": {"name": "Alex", "email": "alex@example.org", "message": "Do you deliver on Sundays?"},
+    "turnstileToken": "test-token"
+  }'
+```
+
+Expect HTTP 403 and `{"error":"Forbidden","reason":"forbidden-origin"}`.
+
 ## Widget contract
 
 Point the Contact Us contract's `data.endpoint` at the deployed service prefix followed by `/send/message`. Send a JSON POST with the following shape.
