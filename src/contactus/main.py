@@ -6,11 +6,11 @@ from opentelemetry.sdk.trace import TracerProvider
 
 from contactus.access.request_limits import RequestLimits, Traffic
 from contactus.config import Settings
-from contactus.lib.cors import setup_cors
+from contactus.lib.cors import Cors
 from contactus.lib.errors import ContactError, contact_error, invalid_request
-from contactus.lib.lifespan import lifespan
+from contactus.lib.lifespan import Lifespan
 from contactus.observability.operation import Observation
-from contactus.observability.tracing import setup_tracing
+from contactus.observability.tracing import Tracing
 from contactus.routes import contact, status
 
 
@@ -21,11 +21,13 @@ def create_app(
     tracing: TracerProvider | None = None,
 ) -> FastAPI:
     config = settings or Settings()
-    provider = tracing or setup_tracing(
+    provider = tracing or Tracing.create(
         config.otel_service_name, config.otel_version, config.otel_endpoint
     )
     app = FastAPI(
-        lifespan=lifespan(config, provider, transport), openapi_url=None, redirect_slashes=False
+        lifespan=Lifespan(config, provider, transport).manage,
+        openapi_url=None,
+        redirect_slashes=False,
     )
     app.add_exception_handler(RequestValidationError, invalid_request)
     app.add_exception_handler(ContactError, contact_error)
@@ -34,7 +36,7 @@ def create_app(
     app.include_router(contact.router, prefix=prefix)
     submit_path = prefix + contact.PATH
     app.add_middleware(RequestLimits, traffic=Traffic(submit_path, config.submissions_per_minute))
-    setup_cors(app, config.origins)
+    Cors.install(app, config.origins)
     app.add_middleware(Observation, provider=provider, submit=submit_path)
     return app
 

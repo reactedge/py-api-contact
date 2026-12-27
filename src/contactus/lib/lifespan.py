@@ -1,6 +1,6 @@
 import asyncio
-from collections.abc import AsyncIterator, Callable
-from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 import httpx
 from fastapi import FastAPI
@@ -14,28 +14,35 @@ from contactus.model.contact.submission.turnstile import TurnstileVerifier
 from contactus.model.contact.submission.validation import SubmissionValidator
 
 
-def lifespan(
-    settings: Settings, provider: TracerProvider, transport: httpx.AsyncBaseTransport | None
-) -> Callable[[FastAPI], AbstractAsyncContextManager[None]]:
+class Lifespan:
+    def __init__(
+        self,
+        settings: Settings,
+        provider: TracerProvider,
+        transport: httpx.AsyncBaseTransport | None,
+    ) -> None:
+        self._provider = provider
+        self._transport = transport
+        self._attempts = SubmissionAttempts(settings.contact_submissions_db)
+        self._validator = SubmissionValidator(settings.consumers)
+        self._endpoint = settings.brevo_endpoint
+
     @asynccontextmanager
-    async def manage(app: FastAPI) -> AsyncIterator[None]:
+    async def manage(self, app: FastAPI) -> AsyncIterator[None]:
         try:
-            attempts = SubmissionAttempts(settings.contact_submissions_db)
-            await asyncio.to_thread(attempts.initialise)
+            await asyncio.to_thread(self._attempts.initialise)
             async with httpx.AsyncClient(
-                transport=transport, timeout=10, follow_redirects=False, trust_env=False
+                transport=self._transport, timeout=10, follow_redirects=False, trust_env=False
             ) as client:
                 app.state.submission = ContactSubmission(
-                    SubmissionValidator(settings.consumers),
+                    self._validator,
                     TurnstileVerifier(client),
-                    attempts,
-                    EnquirySender(client, settings.brevo_endpoint),
+                    self._attempts,
+                    EnquirySender(client, self._endpoint),
                 )
                 try:
                     yield
                 finally:
                     del app.state.submission
         finally:
-            await asyncio.to_thread(provider.shutdown)
-
-    return manage
+            await asyncio.to_thread(self._provider.shutdown)
