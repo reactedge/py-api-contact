@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from contactus.access.traffic import Traffic
+from contactus.access.request_limits import Traffic
 from contactus.controller.contact_handler import send_message
 
 PATH = "/send/message"

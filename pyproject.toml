@@ -19,6 +19,9 @@ dev = ["ruff", "mypy", "pytest", "lizard"]
 requires = ["uv_build>=0.13,<0.14"]
 build-backend = "uv_build"
 
+[tool.uv]
+cache-keys = [{ file = "pyproject.toml" }, { file = "src/**/*.py" }]
+
 [tool.uv.build-backend]
 module-name = "contactus"
 

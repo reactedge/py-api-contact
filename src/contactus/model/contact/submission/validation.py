@@ -3,7 +3,7 @@ from collections.abc import Mapping
 from contactus.config import Consumer
 from contactus.lib.errors import ContactError
 
-from .contracts import ContactRequest
+from ..contracts import ContactRequest
 from .enquiry import Enquiry
 
 

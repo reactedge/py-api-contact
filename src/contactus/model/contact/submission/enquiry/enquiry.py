@@ -2,8 +2,8 @@ import re
 from dataclasses import dataclass
 
 from contactus.lib.errors import ContactError
+from contactus.model.contact.contracts import valid_email
 
-from .contracts import valid_email
 from .plain_text import PlainText
 
 
