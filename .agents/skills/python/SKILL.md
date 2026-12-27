@@ -1,6 +1,6 @@
 ---
 name: python
-description: Design, implement, refactor or review Python features using ReactEdge conventions for small typed interfaces, class encapsulation, delegation, feature packages and behaviour tests. Apply alongside repository-specific Python and API guidance.
+description: Design, implement, refactor or review Python features using ReactEdge conventions for small typed interfaces, encapsulation, composition, feature packages and behaviour tests. Apply alongside repository-specific Python and API guidance.
 ---
 
 # Python at ReactEdge
@@ -11,20 +11,22 @@ description: Design, implement, refactor or review Python features using ReactEd
 - Aim for at most six inputs per callable, excluding `self` and `cls`. Count keyword-only arguments too. When a signature grows, check for mixed responsibilities first. Group values that describe one concept in a typed object, such as a frozen dataclass for an enquiry or a Pydantic model for external input.
 - Pass only what the receiver uses. Avoid hiding unrelated parameters inside a dictionary, a settings object or `**kwargs`. If two successive layers merely forward the same dependency, reconsider who owns it and inject it closer to where it is used.
 
-## Encapsulate and delegate
+## Encapsulation and composition
 
 - Use a class when related operations share state, dependencies or rules that must hold across calls. Inject stable collaborators through the constructor. Keep them private and expose operations named for the caller's intent. Keep per-request data local to the call.
-- Let the parent coordinate the sequence. A reader should be able to follow the successful path without reading storage queries, provider payloads or error parsing. Delegate those details to the module that owns them.
+- Compose a parent class from smaller classes that each own a clear responsibility. The parent can hold their data, coordinate their behaviour or delegate work to them.
 
-## Repeat the same structure within a feature
+## One class per file
 
-Keep the parent and its direct collaborators as sibling modules in one feature package. Use the repository's existing source root and naming conventions. For example, a contact submission feature can use this layout.
+- Define at most one class per Python file.
+- Group a parent class and its feature-specific components in a folder named after the parent file without the `.py` extension. Place the parent file and each component file side by side inside it.
+- Repeat this pattern when a component has parts of its own.
 
 ```text
-model/contact/
-    submission.py  # Coordinates validation and sending
-    validation.py  # Checks the enquiry
-    mail.py        # Sends the email
+model/contact/submission/
+    submission.py  # ContactSubmission coordinates the work
+    validation.py  # SubmissionValidator checks the enquiry
+    mail.py        # EnquirySender sends the email
 ```
 
-Create only modules with a concrete responsibility. When one collaborator develops children of its own, turn its module into a package and repeat the sibling pattern inside it. Preserve its public import where needed. Avoid a same-named module and package side by side. Keep imports flowing from coordinator to collaborators. Move shared types into a local contracts module if needed to break a cycle.
+To preserve an existing public import, re-export the parent class from the folder’s `__init__.py`. Keep imports flowing from the parent to its components.
