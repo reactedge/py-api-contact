@@ -2,10 +2,15 @@ from fastapi import APIRouter
 
 from contactus.model.contact.contracts import Success
 
+
+class Status:
+    @staticmethod
+    async def check() -> Success:
+        return Success()
+
+
 router = APIRouter()
-
-
-@router.get("/status")
-@router.head("/status", include_in_schema=False)
-async def status() -> Success:
-    return Success()
+router.add_api_route(
+    "/status", Status.check, methods=["HEAD"], name="status", include_in_schema=False
+)
+router.add_api_route("/status", Status.check, methods=["GET"], name="status")

@@ -16,6 +16,11 @@ description: Design, implement, refactor or review Python features using ReactEd
 - Use a class when related operations share state, dependencies or rules that must hold across calls. Inject stable collaborators through the constructor. Keep them private and expose operations named for the caller's intent. Keep per-request data local to the call.
 - Compose a parent class from smaller classes that each own a clear responsibility. The parent can hold their data, coordinate their behaviour or delegate work to them.
 
+## Handler ownership
+
+- Apply the same rules for class ownership, encapsulation and readability to route handlers, exception handlers and callbacks. Register the owning class’s method directly with the framework.
+- Use an instance method when the handler needs instance state or constructor dependencies. Use a static method when the framework supplies all inputs. For example, register `ContactError.handle` and let the exception instance build its response.
+
 ## Avoid helpers
 
 - Start with standalone helper functions. Identify the responsibility, name a class after its owner and use the action as the method name.

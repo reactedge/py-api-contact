@@ -7,7 +7,8 @@ from opentelemetry.sdk.trace import TracerProvider
 from contactus.access.request_limits import RequestLimits, Traffic
 from contactus.config import Settings
 from contactus.lib.cors import Cors
-from contactus.lib.errors import ContactError, contact_error, invalid_request
+from contactus.lib.errors import ContactError
+from contactus.lib.invalid_request import InvalidRequest
 from contactus.lib.lifespan import Lifespan
 from contactus.observability.operation import Observation
 from contactus.observability.tracing import Tracing
@@ -29,8 +30,8 @@ def create_app(
         openapi_url=None,
         redirect_slashes=False,
     )
-    app.add_exception_handler(RequestValidationError, invalid_request)
-    app.add_exception_handler(ContactError, contact_error)
+    app.add_exception_handler(RequestValidationError, InvalidRequest.handle)
+    app.add_exception_handler(ContactError, ContactError.handle)
     prefix = config.service_prefix
     app.include_router(status.router, prefix=prefix)
     app.include_router(contact.router, prefix=prefix)

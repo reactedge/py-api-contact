@@ -3,7 +3,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import httpx
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from opentelemetry.sdk.trace import TracerProvider
 
 from contactus.config import Settings
@@ -46,3 +46,8 @@ class Lifespan:
                     del app.state.submission
         finally:
             await asyncio.to_thread(self._provider.shutdown)
+
+    @staticmethod
+    def submission(request: Request) -> ContactSubmission:
+        submission: ContactSubmission = request.app.state.submission
+        return submission

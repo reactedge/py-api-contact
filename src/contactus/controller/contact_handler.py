@@ -3,29 +3,29 @@ from typing import Annotated
 from fastapi import Depends, Request
 
 from contactus.lib.errors import ContactError
+from contactus.lib.lifespan import Lifespan
 from contactus.model.contact.contracts import ContactRequest, Success
 from contactus.model.contact.submission import ContactSubmission
 from contactus.observability.events import ContactEvent
 
-
-def get_submission(request: Request) -> ContactSubmission:
-    submission: ContactSubmission = request.app.state.submission
-    return submission
+get_submission = Lifespan.submission
 
 
-async def send_message(
-    body: ContactRequest,
-    request: Request,
-    submission: Annotated[ContactSubmission, Depends(get_submission)],
-) -> Success:
-    try:
-        await submission.submit(body, request.headers.get("origin"))
-    except ContactError:
-        raise
-    except Exception:
-        ContactEvent.record("processing.failed", "internal-error")
-        raise ContactError(500, "internal-error", "Unable to process request") from None
-    finally:
-        if await request.is_disconnected():
-            request.scope["contact.disconnected"] = True
-    return Success()
+class ContactHandler:
+    @staticmethod
+    async def send_message(
+        body: ContactRequest,
+        request: Request,
+        submission: Annotated[ContactSubmission, Depends(get_submission)],
+    ) -> Success:
+        try:
+            await submission.submit(body, request.headers.get("origin"))
+        except ContactError:
+            raise
+        except Exception:
+            ContactEvent.record("processing.failed", "internal-error")
+            raise ContactError(500, "internal-error", "Unable to process request") from None
+        finally:
+            if await request.is_disconnected():
+                request.scope["contact.disconnected"] = True
+        return Success()
