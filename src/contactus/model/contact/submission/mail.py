@@ -30,18 +30,11 @@ class EnquirySender:
         ContactEvent.record("email.accepted", status=status)
 
     async def _submit(self, enquiry: Enquiry, delivery: Delivery) -> int:
-        payload = {
-            "templateId": delivery.template_id,
-            "sender": {"email": delivery.sender},
-            "to": [{"email": delivery.recipient}],
-            "replyTo": {"email": enquiry.email},
-            "params": asdict(enquiry),
-        }
         try:
             async with asyncio.timeout(10):
                 response = await self._client.post(
                     self._endpoint,
-                    json=payload,
+                    json=self._payload(enquiry, delivery),
                     headers={"api-key": delivery.api_key.get_secret_value()},
                 )
         except (TimeoutError, httpx.TimeoutException):
@@ -57,3 +50,13 @@ class EnquirySender:
             "send-outcome-unknown",
             "Email submission could not be confirmed",
         )
+
+    @staticmethod
+    def _payload(enquiry: Enquiry, delivery: Delivery) -> dict[str, object]:
+        return {
+            "templateId": delivery.template_id,
+            "sender": {"email": delivery.sender},
+            "to": [{"email": delivery.recipient}],
+            "replyTo": {"email": enquiry.email},
+            "params": asdict(enquiry),
+        }

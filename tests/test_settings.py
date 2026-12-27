@@ -93,7 +93,7 @@ def test_invalid_hostname(consumers, host) -> None:
     ],
 )
 def test_invalid_browser_origin(consumers, origin) -> None:
-    consumers["flowers.test"]["origins"] = [origin]
+    consumers["flowers.test"]["origins"] = ["https://flowers.test", origin]
     with pytest.raises(ValidationError):
         Settings(_env_file=None, consumers=consumers)
 
@@ -133,3 +133,10 @@ def test_legacy_endpoint_alias(settings, monkeypatch) -> None:
     assert Settings(_env_file=None, **data).brevo_endpoint == "https://legacy.test"
     monkeypatch.setenv("BREVO_ENDPOINT", "https://current.test")
     assert Settings(_env_file=None, **data).brevo_endpoint == "https://current.test"
+
+
+def test_multiple_origins_with_ports(consumers) -> None:
+    origins = ["https://flowers.test", "http://flowers.test:3000"]
+    consumers["flowers.test"]["origins"] = origins
+    settings = Settings(_env_file=None, consumers=consumers)
+    assert settings.consumers["flowers.test"].origins == origins

@@ -1,3 +1,5 @@
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -34,6 +36,7 @@ def test_quota_and_preflights(settings, providers, payload, monkeypatch) -> None
 @pytest.mark.parametrize(
     "data,mime,encoding,status",
     [
+        ("", "application/json", "identity", 400),
         ("{", "application/json", "identity", 400),
         ("x" * 32769, "application/json", "identity", 413),
         ("{}", "text/plain", "identity", 415),
@@ -154,3 +157,12 @@ def test_normalised_hostname_selects_consumer(client, providers, payload) -> Non
     assert mail["to"] == [{"email": "admin@school.test"}]
     assert mail["params"]["origin"] == "school.test"
     assert mail["params"]["category"] == "group"
+
+
+def test_request_at_body_limit(client, payload, providers) -> None:
+    body = json.dumps(payload).encode().ljust(32768, b" ")
+    response = client.post(
+        URL, content=body, headers={"Content-Type": "application/json; charset=utf-8"}
+    )
+    assert response.status_code == 200
+    assert len(providers.emails) == 1

@@ -1,13 +1,12 @@
 import json
-import re
 from pathlib import Path
 from typing import Annotated, Self
-from urllib.parse import urlsplit
 
 from pydantic import AliasChoices, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from .consumer import Consumer
+from .hostname_validator import HostnameValidator
 
 
 class Settings(BaseSettings):
@@ -41,7 +40,7 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def check_sites(self) -> Self:
         for host, site in self.consumers.items():
-            self._check_hostname(host, site.origins)
+            HostnameValidator.validate(host, site.origins)
         if str(self.contact_submissions_db) == ":memory:":
             raise ValueError("Duplicate protection requires persistent storage")
         return self
@@ -52,14 +51,3 @@ class Settings(BaseSettings):
         if len(result) != len(pairs):
             raise ValueError("Duplicate key in CONSUMERS")
         return result
-
-    @staticmethod
-    def _check_hostname(host: str, origins: list[str]) -> None:
-        label = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
-        if len(host) > 253 or not all(re.fullmatch(label, part) for part in host.split(".")):
-            raise ValueError("CONSUMERS keys must be lowercase hostnames")
-        for origin in origins:
-            url = urlsplit(origin)
-            port = f":{url.port}" if url.port is not None else ""
-            if url.scheme not in {"https", "http"} or origin != f"{url.scheme}://{host}{port}":
-                raise ValueError("Each browser origin must match its configured hostname")
