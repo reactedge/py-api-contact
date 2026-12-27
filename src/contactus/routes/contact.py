@@ -1,15 +1,12 @@
-from typing import Annotated
+from fastapi import APIRouter
 
-from fastapi import APIRouter, Depends, Request
+from contactus.access.traffic import Traffic
+from contactus.controller.contact_handler import send_message
 
-from contactus.controller.contact_handler import ContactHandler, get_handler
-from contactus.model.contact.contracts import ContactRequest, Success
-
+PATH = "/send/message"
 router = APIRouter()
+router.add_api_route(PATH, send_message, methods=["POST"], name="contact.submit")
 
 
-@router.post("/send/message")
-async def send_message(
-    body: ContactRequest, request: Request, handler: Annotated[ContactHandler, Depends(get_handler)]
-) -> Success:
-    return await handler.send(body, request)
+def traffic(prefix: str, limit: int) -> Traffic:
+    return Traffic(prefix + PATH, limit)

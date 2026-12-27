@@ -20,11 +20,11 @@ class EnquirySender:
     def __init__(self, client: httpx.AsyncClient):
         self._client = client
 
-    async def send(self, enquiry: Enquiry, site: Consumer) -> None:
+    async def send(self, enquiry: Enquiry, site: Consumer, endpoint: str) -> None:
         event("email.requested")
         status = None
         try:
-            status = await self._submit(enquiry, site)
+            status = await self._submit(enquiry, site, endpoint)
             if status >= 500:
                 raise uncertain(status == 504)
             if status != 201:
@@ -34,7 +34,7 @@ class EnquirySender:
             raise
         event("email.accepted", status=status)
 
-    async def _submit(self, enquiry: Enquiry, site: Consumer) -> int:
+    async def _submit(self, enquiry: Enquiry, site: Consumer, endpoint: str) -> int:
         recipient = site.category_recipients.get(enquiry.category, site.recipient)
         payload = {
             "templateId": site.template_id,
@@ -46,7 +46,7 @@ class EnquirySender:
         try:
             async with asyncio.timeout(10):
                 response = await self._client.post(
-                    "https://api.brevo.com/v3/smtp/email",
+                    endpoint,
                     json=payload,
                     headers={"api-key": site.brevo_api_key.get_secret_value()},
                 )

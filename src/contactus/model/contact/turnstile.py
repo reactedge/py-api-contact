@@ -31,7 +31,10 @@ class TurnstileVerifier:
             async with asyncio.timeout(5):
                 response = await self._client.post(
                     "https://challenges.cloudflare.com/turnstile/v0/siteverify",
-                    data={"secret": site.turnstile_secret.get_secret_value(), "response": token},
+                    data={
+                        "secret": site.turnstile_secret.get_secret_value(),
+                        "response": token,
+                    },
                 )
         except (TimeoutError, httpx.TimeoutException):
             raise unavailable("siteverify-timeout") from None

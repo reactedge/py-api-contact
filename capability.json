@@ -1,0 +1,54 @@
+{
+  "id": "contactus",
+  "name": "Contact us",
+  "description": "A Next.js app can submit website enquiries and check the outcome of each request.",
+  "capabilities": [
+    {
+      "description": "Submit an enquiry by website hostname and category without supplying a recipient address.",
+      "tests": [
+        "tests/test_routes.py::test_recipient_resolution",
+        "tests/test_settings.py::test_consumer_categories",
+        "tests/test_routes.py::test_same_message_isolated_by_hostname",
+        "tests/test_routes.py::test_fields"
+      ]
+    },
+    {
+      "description": "Identify invalid submissions, failed verification and rate limits.",
+      "tests": [
+        "tests/test_routes.py::test_rejections_before_provider",
+        "tests/test_routes.py::test_fields",
+        "tests/test_routes.py::test_request_limits",
+        "tests/test_routes.py::test_streaming_body_limit",
+        "tests/test_providers.py::test_verification_failures",
+        "tests/test_providers.py::test_replayed_token",
+        "tests/test_routes.py::test_quota_and_preflights"
+      ]
+    },
+    {
+      "description": "Recognise duplicate enquiries blocked during the 15-minute window.",
+      "tests": [
+        "tests/test_providers.py::test_timeout_persists_across_restart",
+        "tests/test_persistence.py::test_concurrent_claim_and_expiry",
+        "tests/test_routes.py::test_same_message_isolated_by_hostname",
+        "tests/test_persistence.py::test_legacy_sqlite_hash"
+      ]
+    },
+    {
+      "description": "Distinguish acceptance for sending from rejection or an uncertain outcome. Acceptance does not confirm inbox delivery.",
+      "tests": [
+        "tests/test_routes.py::test_delivery_and_safe_tracing",
+        "tests/test_providers.py::test_mail_failures_do_not_retry",
+        "tests/test_providers.py::test_timeout_persists_across_restart",
+        "tests/test_disconnect.py::test_disconnect_during_delivery",
+        "tests/test_persistence.py::test_storage_failure_is_controlled"
+      ]
+    },
+    {
+      "description": "Check whether the contact service is responding.",
+      "tests": [
+        "tests/test_routes.py::test_prefix_and_status",
+        "tests/test_settings.py::test_local_example"
+      ]
+    }
+  ]
+}

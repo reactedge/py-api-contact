@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -5,23 +6,130 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from contactus.config import Settings
-from contactus.main import create_app
 
 
-def test_local_example(tmp_path, monkeypatch):
+def test_local_example(tmp_path, monkeypatch, providers):
     monkeypatch.delenv("CONSUMERS", raising=False)
     settings = Settings(
-        _env_file=Path(".env.example"),
-        contact_submissions_db=tmp_path / "example.sqlite",
-        otel_endpoint=None,
+        _env_file=Path(".env.example"), contact_submissions_db=tmp_path / "example.sqlite"
     )
-    with TestClient(create_app(settings)) as client:
-        assert client.get(settings.service_prefix + "/status").status_code == 200
+    assert settings.origins == ["http://localhost:3000", "https://flowers.test"]
+    with TestClient(providers.app(settings)) as client:
+        assert client.get("/status").json() == {"status": "ok"}
+    assert not providers.tokens and not providers.emails
 
 
-def test_unrecognised_category_destination(settings):
-    site = settings.consumers["flowers.test"]
+@pytest.mark.parametrize("stage", ["development", "staging", "production"])
+def test_environment_isolation(stage, tmp_path, consumers, monkeypatch):
+    host = f"{stage}.test"
+    site = {**consumers["school.test"], "origins": [f"https://{host}"]}
+    path = tmp_path / f".env.{stage}"
+    path.write_text(f"CONSUMERS='{json.dumps({host: site})}'\n")
+    monkeypatch.delenv("CONSUMERS", raising=False)
+    assert Settings(_env_file=path).origins == site["origins"]
+    monkeypatch.setenv("CONSUMERS", json.dumps(consumers))
+    assert set(Settings(_env_file=path).consumers) == set(consumers)
+    del consumers["flowers.test"]["brevo_api_key"]
+    monkeypatch.setenv("CONSUMERS", json.dumps(consumers))
+    with pytest.raises(ValidationError, match="brevo_api_key"):
+        Settings(_env_file=Path(".env.example"))
+
+
+@pytest.mark.parametrize("raw", ["{}", "[]", "{"])
+def test_invalid_map(raw, monkeypatch):
+    monkeypatch.setenv("CONSUMERS", raw)
     with pytest.raises(ValidationError):
-        type(site).model_validate(
-            {**site.model_dump(), "category_recipients": {"no": "test@example.org"}}
-        )
+        Settings(_env_file=None)
+
+
+def test_duplicate_hostname(consumers, monkeypatch):
+    site = json.dumps(consumers["flowers.test"])
+    monkeypatch.setenv("CONSUMERS", f'{{"flowers.test":{site},"flowers.test":{site}}}')
+    with pytest.raises(ValidationError, match="Duplicate key"):
+        Settings(_env_file=None)
+
+
+def test_missing_consumers(monkeypatch):
+    monkeypatch.delenv("CONSUMERS", raising=False)
+    with pytest.raises(ValidationError, match="consumers"):
+        Settings(_env_file=None)
+
+
+@pytest.mark.parametrize("field", ["turnstile_secret", "brevo_api_key"])
+def test_missing_credentials(consumers, field):
+    consumers["school.test"][field] = "   "
+    with pytest.raises(ValidationError) as error:
+        Settings(_env_file=None, consumers=consumers)
+    assert "secret-flowers.test" not in str(error.value)
+    assert "key-flowers.test" not in str(error.value)
+
+
+def test_secrets_are_masked(settings):
+    for output in (repr(settings), settings.model_dump_json()):
+        assert "secret-flowers.test" not in output
+        assert "key-flowers.test" not in output
+
+
+@pytest.mark.parametrize("host", ["", "*.test", "Site.test", "foo..test", "site.test:3000", "-bad"])
+def test_invalid_hostname(consumers, host):
+    site = consumers.pop("school.test")
+    site["origins"] = [f"https://{host}"]
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, consumers={host: site})
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "https://school.test",
+        "https://flowers.test/path",
+        "https://user@flowers.test",
+        "https://flowers.test?query",
+        "https://flowers.test#fragment",
+        "ftp://flowers.test",
+        "https://flowers.test:65536",
+        "https://flowers.test:",
+        "*",
+    ],
+)
+def test_invalid_browser_origin(consumers, origin):
+    consumers["flowers.test"]["origins"] = [origin]
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, consumers=consumers)
+
+
+@pytest.mark.parametrize(
+    "patch",
+    [
+        {"categories": []},
+        {"categories": [" general"]},
+        {"origins": []},
+        {"sender": "bad"},
+        {"recipient": "bad"},
+        {"template_id": 0},
+        {"typo": 1},
+        {"category_recipients": {"general": "bad"}},
+        {"category_recipients": {"listing": "other@school.test"}},
+    ],
+)
+def test_invalid_consumer(consumers, patch):
+    consumers["school.test"].update(patch)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, consumers=consumers)
+
+
+def test_consumer_categories(client, providers, payload):
+    payload["category"] = "bouquet"
+    url = "/contact/send/message"
+    assert client.post(url, json={**payload, "origin": "school.test"}).status_code == 400
+    assert not providers.tokens
+    assert client.post(url, json=payload).status_code == 200
+    assert providers.emails[0][1]["to"] == [{"email": "admin@flowers.test"}]
+
+
+def test_legacy_endpoint_alias(settings, monkeypatch):
+    data = settings.model_dump(exclude={"brevo_endpoint"})
+    monkeypatch.setenv("BREVO_ENDOINT", "https://legacy.test")
+    assert Settings(_env_file=None, **data).brevo_endpoint == "https://legacy.test"
+    monkeypatch.setenv("BREVO_ENDPOINT", "https://current.test")
+    assert Settings(_env_file=None, **data).brevo_endpoint == "https://current.test"

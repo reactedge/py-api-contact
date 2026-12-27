@@ -14,26 +14,36 @@ from contactus.main import create_app
 
 
 @pytest.fixture
-def settings(tmp_path):
-    sites = {
-        host: dict(
-            origins=["https://" + host],
-            categories=["", "general", category],
-            sender="hello@" + host,
-            recipient="admin@" + host,
-            category_recipients={category: "team@" + host},
-            turnstile_secret="secret-" + host,
-            brevo_api_key="key-" + host,
-        )
-        for host, category in [("flowers.test", "delivery"), ("school.test", "tutor")]
+def consumers():
+    return {
+        "flowers.test": {
+            "origins": ["https://flowers.test"],
+            "categories": ["", "listing", "general", "bouquet"],
+            "sender": "hello@flowers.test",
+            "recipient": "admin@flowers.test",
+            "category_recipients": {"listing": "team@flowers.test"},
+            "turnstile_secret": "secret-flowers.test",
+            "brevo_api_key": "key-flowers.test",
+        },
+        "school.test": {
+            "origins": ["https://school.test"],
+            "categories": ["general", "group"],
+            "sender": "hello@school.test",
+            "recipient": "admin@school.test",
+            "turnstile_secret": "secret-school.test",
+            "brevo_api_key": "key-school.test",
+            "template_id": 2,
+        },
     }
+
+
+@pytest.fixture
+def settings(tmp_path, consumers):
     return Settings(
         _env_file=None,
-        consumers=sites,
+        consumers=consumers,
         service_prefix="/contact",
         contact_submissions_db=tmp_path / "test.sqlite",
-        otel_endpoint=None,
-        submissions_per_minute=30,
     )
 
 
@@ -41,7 +51,7 @@ def settings(tmp_path):
 def payload():
     return {
         "origin": "flowers.test",
-        "category": "delivery",
+        "category": "listing",
         "fields": {
             "name": "<b>Visitor</b>",
             "email": "a@example.org",
