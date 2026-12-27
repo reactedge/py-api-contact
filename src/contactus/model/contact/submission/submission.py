@@ -5,9 +5,9 @@ from pydantic import SecretStr
 from contactus.lib.errors import ContactError
 from contactus.observability.events import event
 
-from .contracts import ContactRequest
+from ..contracts import ContactRequest
+from .attempts import SubmissionAttempts
 from .mail import EnquirySender
-from .submission_attempts import SubmissionAttempts
 from .turnstile import TurnstileVerifier
 from .validation import SubmissionValidator
 

@@ -13,7 +13,7 @@ def test_prefix_and_status(client) -> None:
 
 
 def test_quota_and_preflights(settings, providers, payload, monkeypatch) -> None:
-    monkeypatch.setattr("contactus.access.traffic.monotonic", lambda: 60)
+    monkeypatch.setattr("contactus.access.request_limits.traffic.monotonic", lambda: 60)
     with TestClient(providers.app(settings)) as client:
         origin = "https://flowers.test"
         headers = {"Origin": origin, "Access-Control-Request-Method": "POST"}

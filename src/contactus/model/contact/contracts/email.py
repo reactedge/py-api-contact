@@ -1,18 +1,4 @@
 import re
-from typing import Literal
-
-from pydantic import BaseModel, Field
-
-
-class ContactRequest(BaseModel):
-    origin: str
-    category: str
-    fields: dict[str, str]
-    token: str | None = Field(default=None, alias="turnstileToken", repr=False)
-
-
-class Success(BaseModel):
-    status: Literal["ok"] = "ok"
 
 
 def valid_email(value: str) -> bool:

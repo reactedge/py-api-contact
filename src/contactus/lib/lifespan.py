@@ -7,11 +7,11 @@ from fastapi import FastAPI
 from opentelemetry.sdk.trace import TracerProvider
 
 from contactus.config import Settings
-from contactus.model.contact.mail import EnquirySender
 from contactus.model.contact.submission import ContactSubmission
-from contactus.model.contact.submission_attempts import SubmissionAttempts
-from contactus.model.contact.turnstile import TurnstileVerifier
-from contactus.model.contact.validation import SubmissionValidator
+from contactus.model.contact.submission.attempts import SubmissionAttempts
+from contactus.model.contact.submission.mail import EnquirySender
+from contactus.model.contact.submission.turnstile import TurnstileVerifier
+from contactus.model.contact.submission.validation import SubmissionValidator
 
 
 def lifespan(

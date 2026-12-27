@@ -1,8 +1,8 @@
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 
-from contactus.model.contact.enquiry import Enquiry
-from contactus.model.contact.submission_attempts import SubmissionAttempts
+from contactus.model.contact.submission.attempts import SubmissionAttempts
+from contactus.model.contact.submission.enquiry import Enquiry
 
 
 def test_concurrent_claim_and_expiry(tmp_path) -> None:
