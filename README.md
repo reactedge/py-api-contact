@@ -1,6 +1,6 @@
 # ReactEdge Contact API
 
-A Python 3.13 port of the enquiry service used by [Trade Club](https://github.com/reactedge/trade-club/tree/main/contact-api), [Café French Club](https://github.com/reactedge/cafe-french-club/tree/main/contact-api) and [My Florist](https://github.com/reactedge/florist-casestudy/tree/main/contact-api). Each deployment uses one set of credentials and recipient rules. It verifies Turnstile challenges, claims each enquiry in SQLite and submits it to Brevo.
+A Python 3.13 port of the enquiry service used by [Trade Club](https://github.com/reactedge/trade-club/tree/main/contact-api), [Café French Club](https://github.com/reactedge/cafe-french-club/tree/main/contact-api) and [My Florist](https://github.com/reactedge/florist-casestudy/tree/main/contact-api). One deployment can serve multiple websites with independent credentials and recipient rules. It verifies Turnstile challenges, claims each enquiry in SQLite and submits it to Brevo.
 
 ## Run locally
 
@@ -13,9 +13,9 @@ cp -n .env.example .env
 uv run --frozen contact-api
 ```
 
-Check `curl http://127.0.0.1:8001/status` with the sample's empty prefix. For local startup only, set `CONTACT_ALLOWED_ORIGINS=localhost`, use `http://localhost:3000` for `FRONTEND_URL`, set both provider credentials to `replace-me`, and use `sender@example.org` and `owner@example.org` for the sender and administrator. Tracing export is disabled by default. Use the offline tests for submissions.
+Check `curl http://127.0.0.1:8001/status` with the sample's empty prefix. The example uses placeholder credentials for startup and health checks. Tracing export is disabled by default. Use the offline tests for submissions.
 
-[capability.json](capability.json) maps current behaviour to tests and describes the remaining migration and recovery targets.
+[capability.json](capability.json) maps each capability available to a Next.js app to the tests that verify it. For example, run `uv run --frozen pytest tests/test_routes.py::test_prefix_and_status` to check service status.
 
 ## Widget contract
 
@@ -24,7 +24,7 @@ Point the Contact Us contract's `data.endpoint` at the deployed service prefix f
 ```json
 {
   "origin": "flowers.test",
-  "category": "listing",
+  "category": "delivery",
   "fields": {
     "name": "Example",
     "email": "visitor@example.org",
@@ -48,13 +48,24 @@ A successful submission returns HTTP 200 and `{"status":"ok"}` after Brevo accep
 
 Errors include `error` and may include `reason` and allowlisted verification `errors`. A message is limited to 2,000 UTF-8 bytes after cleanup. The service sends only the configured template parameters. Use escaped text substitutions in your Brevo template.
 
-## Migrating a site
+## Configuring websites
 
-Use one flat `.env` per deployment. Fill in the credentials, sender, administrator and allowed origins in the [example](.env.example).
+Keep one complete `CONSUMERS` JSON object per environment on the Python server. Never place it in Next.js settings, `NEXT_PUBLIC_*`, browser code or a client response. The widget needs the public Turnstile site key. The API holds the verification secret and Brevo key.
 
-- `FRONTEND_URL` lists exact browser origins, including scheme and optional port. `CONTACT_ALLOWED_ORIGINS` lists lowercase hostnames. Both accept comma-separated values. For browser submissions, the origin must be listed and its hostname must match the submitted hostname. Turnstile must confirm that hostname.
-- Set `CLOUDFLARE_TURNSTILE_SECRET`, `BREVO_API_KEY`, `CONTACT_SENDER_EMAIL` and `ADMIN_EMAIL` on the server. All allowed hostnames share these values and Brevo template 1. The optional `BREVO_ENDPOINT` overrides the Brevo URL and takes precedence over the legacy spelling `BREVO_ENDOINT`.
-- `CONTACT_CATEGORY_RECIPIENTS` maps known categories to addresses as JSON. Unmapped categories use `ADMIN_EMAIL`. Check the [Trade Club category list](src/contactus/config.py) before switching a site. My Florist uses additional categories such as `bouquet` and `delivery` that this baseline rejects.
+Use the [example](.env.example) for development. Give staging and production separate secrets, hostnames, recipients and persistent database paths. Inject settings through the deployment environment or mount the selected file as `.env` in the API working directory. To select a local file explicitly, run `uv run --frozen --env-file .env.staging contact-api` from a directory without a shared `.env`. An exported `CONSUMERS` replaces the entire file value. Keep real files out of Git.
+
+To onboard a site, add a lowercase hostname key, fill in its settings and restart the API. Add a separate entry for each hostname, including www aliases. When migrating from flat settings, move the following values into each entry before deploying. The API requires `CONSUMERS` at startup.
+
+| Consumer field | Value |
+| --- | --- |
+| `origins` | Exact HTTP or HTTPS browser origins from `FRONTEND_URL` for this hostname, including any non-default port. Omit paths and trailing slashes. |
+| `categories` | Allowed enquiry strings. Include `""` only if uncategorised enquiries are accepted. |
+| `turnstile_secret`, `brevo_api_key` | Server credentials previously set as `CLOUDFLARE_TURNSTILE_SECRET` and `BREVO_API_KEY`. |
+| `sender`, `recipient` | Brevo sender and default destination, previously `CONTACT_SENDER_EMAIL` and `ADMIN_EMAIL`. |
+| `category_recipients` | Optional address overrides from `CONTACT_CATEGORY_RECIPIENTS` for allowed categories. |
+| `template_id` | Optional positive Brevo template ID, default 1. |
+
+The hostname keys replace `CONTACT_ALLOWED_ORIGINS`. The API checks any browser Origin against the selected entry and requires Turnstile to confirm the submitted hostname. The deployment-wide `BREVO_ENDPOINT` overrides the Brevo URL and takes precedence over the legacy spelling `BREVO_ENDOINT`.
 
 ## Operations
 

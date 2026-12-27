@@ -2,7 +2,6 @@ import re
 from dataclasses import dataclass
 from html.parser import HTMLParser
 
-from contactus.config import CATEGORIES
 from contactus.lib.errors import ContactError
 
 from .contracts import ContactRequest, valid_email
@@ -49,9 +48,9 @@ class Enquiry:
     message: str
 
     @classmethod
-    def parse(cls, body: ContactRequest) -> "Enquiry":
+    def parse(cls, body: ContactRequest, categories: set[str]) -> "Enquiry":
         category = body.category.strip()
-        if category not in CATEGORIES:
+        if category not in categories:
             raise ContactError(400, "invalid-category", "Invalid category")
         fields = body.fields
         name = re.sub(

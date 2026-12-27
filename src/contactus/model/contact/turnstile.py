@@ -2,7 +2,7 @@ import asyncio
 
 import httpx
 
-from contactus.config import Settings
+from contactus.config import Consumer
 from contactus.lib.errors import ContactError
 
 KNOWN = {
@@ -26,13 +26,13 @@ class TurnstileVerifier:
     def __init__(self, client: httpx.AsyncClient):
         self._client = client
 
-    async def verify(self, token: str, host: str, site: Settings) -> None:
+    async def verify(self, token: str, host: str, site: Consumer) -> None:
         try:
             async with asyncio.timeout(5):
                 response = await self._client.post(
                     "https://challenges.cloudflare.com/turnstile/v0/siteverify",
                     data={
-                        "secret": site.cloudflare_turnstile_secret.get_secret_value(),
+                        "secret": site.turnstile_secret.get_secret_value(),
                         "response": token,
                     },
                 )

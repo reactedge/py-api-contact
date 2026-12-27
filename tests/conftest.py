@@ -14,16 +14,34 @@ from contactus.main import create_app
 
 
 @pytest.fixture
-def settings(tmp_path):
+def consumers():
+    return {
+        "flowers.test": {
+            "origins": ["https://flowers.test"],
+            "categories": ["", "listing", "general", "bouquet"],
+            "sender": "hello@flowers.test",
+            "recipient": "admin@flowers.test",
+            "category_recipients": {"listing": "team@flowers.test"},
+            "turnstile_secret": "secret-flowers.test",
+            "brevo_api_key": "key-flowers.test",
+        },
+        "school.test": {
+            "origins": ["https://school.test"],
+            "categories": ["general", "group"],
+            "sender": "hello@school.test",
+            "recipient": "admin@school.test",
+            "turnstile_secret": "secret-school.test",
+            "brevo_api_key": "key-school.test",
+            "template_id": 2,
+        },
+    }
+
+
+@pytest.fixture
+def settings(tmp_path, consumers):
     return Settings(
         _env_file=None,
-        frontend_url="https://flowers.test,https://school.test",
-        contact_allowed_origins="flowers.test,school.test",
-        contact_sender_email="hello@flowers.test",
-        admin_email="admin@flowers.test",
-        contact_category_recipients={"listing": "team@flowers.test"},
-        cloudflare_turnstile_secret="secret-flowers.test",
-        brevo_api_key="key-flowers.test",
+        consumers=consumers,
         service_prefix="/contact",
         contact_submissions_db=tmp_path / "test.sqlite",
     )

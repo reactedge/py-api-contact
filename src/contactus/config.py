@@ -1,96 +1,102 @@
+import json
+import re
 from pathlib import Path
-from typing import Self
+from typing import Annotated, Self
 from urllib.parse import urlsplit
 
-from pydantic import AliasChoices, Field, SecretStr, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import (
+    AliasChoices,
+    BaseModel,
+    ConfigDict,
+    Field,
+    SecretStr,
+    field_validator,
+    model_validator,
+)
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from contactus.model.contact.contracts import valid_email
 
-# Same category policy as the Trade Club Node contact service.
-CATEGORIES = frozenset(
-    {
-        "",
-        "one-to-one",
-        "group",
-        "availability",
-        "general",
-        "listing",
-        "correction",
-        "privacy",
-        "tutor-online",
-        "tutor-in-person",
-        "tutor-both",
-        "tutor-unsure",
-    }
-)
+
+class Consumer(BaseModel):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+    origins: list[str] = Field(min_length=1)
+    categories: set[str] = Field(min_length=1)
+    turnstile_secret: SecretStr
+    brevo_api_key: SecretStr
+    sender: str
+    recipient: str
+    category_recipients: dict[str, str] = Field(default_factory=dict)
+    template_id: int = Field(default=1, gt=0, strict=True)
+
+    @model_validator(mode="after")
+    def check_delivery(self) -> Self:
+        if any(category != category.strip() for category in self.categories):
+            raise ValueError("Categories must not contain surrounding whitespace")
+        if not self.category_recipients.keys() <= self.categories:
+            raise ValueError("Unknown recipient category")
+        if not all(
+            valid_email(x)
+            for x in (self.sender, self.recipient, *self.category_recipients.values())
+        ):
+            raise ValueError("Invalid delivery address")
+        if not all(
+            s.get_secret_value().strip() for s in (self.turnstile_secret, self.brevo_api_key)
+        ):
+            raise ValueError("Missing provider credentials")
+        return self
 
 
-def split_list(value: str) -> list[str]:
-    return [item.strip() for item in value.split(",") if item.strip()]
+def unique_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("Duplicate key in CONSUMERS")
+    return result
+
+
+def check_hostname(host: str, origins: list[str]) -> None:
+    label = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+    if len(host) > 253 or not all(re.fullmatch(label, part) for part in host.split(".")):
+        raise ValueError("CONSUMERS keys must be lowercase hostnames")
+    for origin in origins:
+        url = urlsplit(origin)
+        port = f":{url.port}" if url.port is not None else ""
+        if url.scheme not in {"https", "http"} or origin != f"{url.scheme}://{host}{port}":
+            raise ValueError("Each browser origin must match its configured hostname")
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
+    consumers: Annotated[dict[str, Consumer], NoDecode] = Field(min_length=1)
     host: str = "127.0.0.1"
     submissions_per_minute: int = Field(default=30, gt=0)
     port: int = Field(default=8001, gt=0, le=65535)
-    frontend_url: str = "http://localhost:3000"
     service_prefix: str = Field(default="", pattern=r"^(/[A-Za-z0-9_-]+)*$")
-    contact_allowed_origins: str = "tradehome.club"
-    cloudflare_turnstile_secret: SecretStr
     brevo_endpoint: str = Field(
         default="https://api.brevo.com/v3/smtp/email",
         validation_alias=AliasChoices("brevo_endpoint", "brevo_endoint"),
     )
-    brevo_api_key: SecretStr
-    contact_sender_email: str
-    admin_email: str
-    contact_category_recipients: dict[str, str] = Field(default_factory=dict)
     contact_submissions_db: Path = Path("contact-submissions.sqlite")
     otel_endpoint: str | None = None
     otel_service_name: str = "reactedge-contact"
     otel_version: str = "0.1.0"
 
+    @field_validator("consumers", mode="before")
+    @classmethod
+    def parse_consumers(cls, value: object) -> object:
+        # Decode after source selection so an environment override replaces the entire map.
+        if isinstance(value, str):
+            return json.loads(value, object_pairs_hook=unique_keys)
+        return value
+
     @property
     def origins(self) -> list[str]:
-        return split_list(self.frontend_url)
-
-    def allows(self, hostname: str, origin: str | None) -> bool:
-        if hostname not in split_list(self.contact_allowed_origins):
-            return False
-        return origin is None or (origin in self.origins and urlsplit(origin).hostname == hostname)
+        return [origin for site in self.consumers.values() for origin in site.origins]
 
     @model_validator(mode="after")
-    def check_delivery(self) -> Self:
-        if not self.contact_category_recipients.keys() <= CATEGORIES:
-            raise ValueError("Unknown recipient category")
-        addresses = (
-            self.contact_sender_email,
-            self.admin_email,
-            *self.contact_category_recipients.values(),
-        )
-        if not all(valid_email(address) for address in addresses):
-            raise ValueError("Invalid delivery address")
-        if not all(
-            secret.get_secret_value().strip()
-            for secret in (self.cloudflare_turnstile_secret, self.brevo_api_key)
-        ):
-            raise ValueError("Missing provider credentials")
+    def check_sites(self) -> Self:
+        for host, site in self.consumers.items():
+            check_hostname(host, site.origins)
         if str(self.contact_submissions_db) == ":memory:":
             raise ValueError("Duplicate protection requires persistent storage")
-        return self
-
-    @model_validator(mode="after")
-    def check_origins(self) -> Self:
-        for origin in self.origins:
-            url = urlsplit(origin)
-            if (
-                url.scheme not in {"https", "http"}
-                or not url.hostname
-                or url.username is not None
-                or origin != f"{url.scheme}://{url.netloc}"
-            ):
-                raise ValueError("FRONTEND_URL must contain exact browser origins")
-            _ = url.port
         return self

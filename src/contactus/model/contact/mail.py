@@ -3,7 +3,7 @@ from dataclasses import asdict
 
 import httpx
 
-from contactus.config import Settings
+from contactus.config import Consumer
 from contactus.lib.errors import ContactError
 from contactus.observability.events import event
 
@@ -20,11 +20,11 @@ class EnquirySender:
     def __init__(self, client: httpx.AsyncClient):
         self._client = client
 
-    async def send(self, enquiry: Enquiry, site: Settings) -> None:
+    async def send(self, enquiry: Enquiry, site: Consumer, endpoint: str) -> None:
         event("email.requested")
         status = None
         try:
-            status = await self._submit(enquiry, site)
+            status = await self._submit(enquiry, site, endpoint)
             if status >= 500:
                 raise uncertain(status == 504)
             if status != 201:
@@ -34,11 +34,11 @@ class EnquirySender:
             raise
         event("email.accepted", status=status)
 
-    async def _submit(self, enquiry: Enquiry, site: Settings) -> int:
-        recipient = site.contact_category_recipients.get(enquiry.category, site.admin_email)
+    async def _submit(self, enquiry: Enquiry, site: Consumer, endpoint: str) -> int:
+        recipient = site.category_recipients.get(enquiry.category, site.recipient)
         payload = {
-            "templateId": 1,
-            "sender": {"email": site.contact_sender_email},
+            "templateId": site.template_id,
+            "sender": {"email": site.sender},
             "to": [{"email": recipient}],
             "replyTo": {"email": enquiry.email},
             "params": asdict(enquiry),
@@ -46,7 +46,7 @@ class EnquirySender:
         try:
             async with asyncio.timeout(10):
                 response = await self._client.post(
-                    site.brevo_endpoint,
+                    endpoint,
                     json=payload,
                     headers={"api-key": site.brevo_api_key.get_secret_value()},
                 )

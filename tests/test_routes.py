@@ -1,4 +1,3 @@
-import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -134,10 +133,13 @@ def test_streaming_body_limit(client, providers):
 def test_same_message_isolated_by_hostname(client, providers, payload):
     payload["category"] = "general"
     assert client.post(URL, json=payload).status_code == 200
-    providers.verification = httpx.Response(200, json={"success": True, "hostname": "school.test"})
     payload.update(origin="school.test", turnstileToken="different")
     assert client.post(URL, json=payload).status_code == 200
     assert [mail["to"][0]["email"] for _, mail in providers.emails] == [
         "admin@flowers.test",
-        "admin@flowers.test",
+        "admin@school.test",
     ]
+    key, mail = providers.emails[1]
+    assert key == "key-school.test"
+    assert mail["sender"] == {"email": "hello@school.test"}
+    assert mail["templateId"] == 2
