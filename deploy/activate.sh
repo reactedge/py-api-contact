@@ -4,6 +4,7 @@ set -euo pipefail
 api_dir=${1:?API directory required}
 release_dir=${2:?Release directory required}
 process=reactedge-contact-api
+export PATH="$HOME/.local/bin:$PATH"
 
 test "$(id -u)" -ne 0
 test -r "$api_dir/.env" || { echo "Missing server-side .env" >&2; exit 1; }
