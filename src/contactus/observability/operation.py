@@ -5,7 +5,7 @@ from opentelemetry.sdk.trace import TracerProvider
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from .events import event
+from .events import ContactEvent
 
 
 class Observation:
@@ -31,7 +31,7 @@ class Observation:
         ) as span:
             span.set_attribute("http.request.method", scope["method"])
             span.set_attribute("correlation.id", str(uuid4()))
-            event("api.received")
+            ContactEvent.record("api.received")
             await self._process(scope, receive, send, span)
 
     async def _process(self, scope: Scope, receive: Receive, send: Send, span: trace.Span) -> None:
@@ -51,7 +51,7 @@ class Observation:
             ok = status < 400 and not disconnected
             span.set_attribute("http.response.status_code", status)
             span.set_status(trace.StatusCode.OK if ok else trace.StatusCode.ERROR)
-            event(
+            ContactEvent.record(
                 "api.succeeded" if ok else "api.failed",
                 "client-disconnected" if disconnected else "",
             )

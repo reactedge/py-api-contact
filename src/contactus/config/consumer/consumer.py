@@ -2,7 +2,7 @@ from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 
-from contactus.model.contact.contracts import valid_email
+from contactus.model.contact.contracts import EmailAddress
 
 from .delivery import Delivery
 
@@ -33,7 +33,7 @@ class Consumer(BaseModel):
         if not self.category_recipients.keys() <= self.categories:
             raise ValueError("Unknown recipient category")
         if not all(
-            valid_email(x)
+            EmailAddress.is_valid(x)
             for x in (self.sender, self.recipient, *self.category_recipients.values())
         ):
             raise ValueError("Invalid delivery address")

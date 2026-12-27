@@ -1,5 +1,7 @@
 from .contact_request import ContactRequest
-from .email import valid_email
+from .email import EmailAddress
 from .success import Success
 
-__all__ = ["ContactRequest", "Success", "valid_email"]
+valid_email = EmailAddress.is_valid
+
+__all__ = ["ContactRequest", "EmailAddress", "Success", "valid_email"]

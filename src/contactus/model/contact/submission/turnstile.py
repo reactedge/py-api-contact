@@ -16,12 +16,6 @@ KNOWN = {
 }
 
 
-def unavailable(code: str) -> ContactError:
-    return ContactError(
-        502, "cloudflare-unreachable", "Cloudflare verification unavailable", [code]
-    )
-
-
 class TurnstileVerifier:
     def __init__(self, client: httpx.AsyncClient) -> None:
         self._client = client
@@ -37,26 +31,26 @@ class TurnstileVerifier:
                     },
                 )
         except (TimeoutError, httpx.TimeoutException):
-            raise unavailable("siteverify-timeout") from None
+            raise self._unavailable("siteverify-timeout") from None
         except httpx.HTTPError:
-            raise unavailable("siteverify-transport-error") from None
+            raise self._unavailable("siteverify-transport-error") from None
         if not response.is_success:
-            raise unavailable(f"siteverify-http-{response.status_code}")
+            raise self._unavailable(f"siteverify-http-{response.status_code}")
         self._check(response, host)
 
-    @staticmethod
-    def _check(response: httpx.Response, host: str) -> None:
+    @classmethod
+    def _check(cls, response: httpx.Response, host: str) -> None:
         try:
             result = response.json()
         except (ValueError, RecursionError):
-            raise unavailable("siteverify-invalid-response") from None
+            raise cls._unavailable("siteverify-invalid-response") from None
         if not isinstance(result, dict):
-            raise unavailable("siteverify-invalid-response")
-        errors = known_codes(result.get("error-codes"))
+            raise cls._unavailable("siteverify-invalid-response")
+        errors = cls._known_codes(result.get("error-codes"))
         if "internal-error" in errors:
-            raise unavailable("internal-error")
+            raise cls._unavailable("internal-error")
         if not isinstance(result.get("success"), bool):
-            raise unavailable("siteverify-invalid-response")
+            raise cls._unavailable("siteverify-invalid-response")
         if result["success"]:
             hostname = result.get("hostname")
             if isinstance(hostname, str) and hostname.lower() == host:
@@ -64,8 +58,14 @@ class TurnstileVerifier:
             errors = ["hostname-mismatch"]
         raise ContactError(403, "cloudflare-rejected", "Cloudflare rejected the submission", errors)
 
+    @staticmethod
+    def _unavailable(code: str) -> ContactError:
+        return ContactError(
+            502, "cloudflare-unreachable", "Cloudflare verification unavailable", [code]
+        )
 
-def known_codes(codes: object) -> list[str]:
-    if not isinstance(codes, list):
-        return []
-    return [code for code in codes if isinstance(code, str) and code in KNOWN]
+    @staticmethod
+    def _known_codes(codes: object) -> list[str]:
+        if not isinstance(codes, list):
+            return []
+        return [code for code in codes if isinstance(code, str) and code in KNOWN]

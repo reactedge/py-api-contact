@@ -10,10 +10,6 @@ from pathlib import Path
 from .enquiry import Enquiry
 
 
-def digest(value: str) -> str:
-    return sha256(value.encode()).hexdigest()
-
-
 class SubmissionAttempts:
     """One connection per operation. Keep the existing Node SQLite keys and epoch milliseconds."""
 
@@ -40,7 +36,7 @@ class SubmissionAttempts:
             db.execute("DELETE FROM submission_attempts WHERE expires_at <= ?", (now,))
             result = db.execute(
                 "INSERT INTO submission_attempts(enquiry_hash,token_hash,expires_at) VALUES(?,?,?) ON CONFLICT DO NOTHING",
-                (digest(key), digest(token), now + 900_000),
+                (self._digest(key), self._digest(token), now + 900_000),
             )
             return result.rowcount == 1
 
@@ -50,8 +46,12 @@ class SubmissionAttempts:
             with closing(sqlite3.connect(self._path, timeout=1)) as db:
                 row = db.execute(
                     "SELECT 1 FROM submission_attempts WHERE token_hash=? AND expires_at>?",
-                    (digest(token), int(self._clock() * 1000)),
+                    (self._digest(token), int(self._clock() * 1000)),
                 ).fetchone()
                 return row is not None
         except sqlite3.Error:
             return False
+
+    @staticmethod
+    def _digest(value: str) -> str:
+        return sha256(value.encode()).hexdigest()
