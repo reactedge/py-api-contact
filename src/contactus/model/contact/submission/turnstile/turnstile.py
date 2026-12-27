@@ -3,6 +3,7 @@ import asyncio
 import httpx
 from pydantic import SecretStr
 
+from .errors import TurnstileErrors
 from .response import TurnstileResponse
 
 
@@ -21,7 +22,7 @@ class TurnstileVerifier:
                     },
                 )
         except (TimeoutError, httpx.TimeoutException):
-            raise TurnstileResponse.unavailable("siteverify-timeout") from None
+            raise TurnstileErrors.unavailable("siteverify-timeout") from None
         except httpx.HTTPError:
-            raise TurnstileResponse.unavailable("siteverify-transport-error") from None
+            raise TurnstileErrors.unavailable("siteverify-transport-error") from None
         TurnstileResponse.validate(response, host)

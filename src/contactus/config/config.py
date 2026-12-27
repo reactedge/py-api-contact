@@ -1,17 +1,19 @@
-import json
 from pathlib import Path
-from typing import Annotated, Self
+from typing import Annotated
 
-from pydantic import AliasChoices, Field, field_validator, model_validator
+from pydantic import AliasChoices, BeforeValidator, Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from .consumer import Consumer
-from .hostname_validator import HostnameValidator
+from .consumer_map import ConsumerMap
+from .site import Site
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
-    consumers: Annotated[dict[str, Consumer], NoDecode] = Field(min_length=1)
+    consumers: Annotated[dict[str, Consumer], NoDecode, BeforeValidator(ConsumerMap.parse)] = Field(
+        min_length=1
+    )
     host: str = "127.0.0.1"
     submissions_per_minute: int = Field(default=30, gt=0)
     port: int = Field(default=8001, gt=0, le=65535)
@@ -25,29 +27,20 @@ class Settings(BaseSettings):
     otel_service_name: str = "reactedge-contact"
     otel_version: str = "0.1.0"
 
-    @field_validator("consumers", mode="before")
-    @classmethod
-    def parse_consumers(cls, value: object) -> object:
-        # Decode after source selection so an environment override replaces the entire map.
-        if isinstance(value, str):
-            return json.loads(value, object_pairs_hook=cls._unique_keys)
-        return value
-
     @property
     def origins(self) -> list[str]:
         return [origin for site in self.consumers.values() for origin in site.origins]
 
-    @model_validator(mode="after")
-    def check_sites(self) -> Self:
-        for host, site in self.consumers.items():
-            HostnameValidator.validate(host, site.origins)
-        if str(self.contact_submissions_db) == ":memory:":
-            raise ValueError("Duplicate protection requires persistent storage")
-        return self
+    @field_validator("consumers")
+    @classmethod
+    def verify_sites(cls, consumers: dict[str, Consumer]) -> dict[str, Consumer]:
+        for host, consumer in consumers.items():
+            Site.verify(host, consumer.origins)
+        return consumers
 
-    @staticmethod
-    def _unique_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
-        result = dict(pairs)
-        if len(result) != len(pairs):
-            raise ValueError("Duplicate key in CONSUMERS")
-        return result
+    @field_validator("contact_submissions_db")
+    @classmethod
+    def require_persistent_storage(cls, path: Path) -> Path:
+        if str(path) == ":memory:":
+            raise ValueError("Duplicate protection requires persistent storage")
+        return path
