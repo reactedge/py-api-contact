@@ -1,6 +1,6 @@
 # ReactEdge Contact API
 
-For service implementation, review and tests, follow both [shared API standards](.agents/skills/api-service/SKILL.md) and [Python service guidance](.agents/skills/python-service/SKILL.md). For documentation-only changes, check the affected instructions and links.
+For service implementation, review and tests, follow [shared API standards](.agents/skills/api-service/SKILL.md), [Python design guidance](.agents/skills/python/SKILL.md) and [Python service guidance](.agents/skills/python-service/SKILL.md). For documentation-only changes, check the affected instructions and links.
 
 ## Contact API compatibility
 
