@@ -1,8 +1,12 @@
 import json
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
 from urllib.parse import parse_qs
 
 import httpx
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
@@ -14,7 +18,7 @@ from contactus.main import create_app
 
 
 @pytest.fixture
-def consumers():
+def consumers() -> dict[str, dict[str, object]]:
     return {
         "flowers.test": {
             "origins": ["https://flowers.test"],
@@ -38,7 +42,7 @@ def consumers():
 
 
 @pytest.fixture
-def settings(tmp_path, consumers):
+def settings(tmp_path: Path, consumers: dict[str, dict[str, object]]) -> Settings:
     return Settings(
         _env_file=None,
         consumers=consumers,
@@ -48,7 +52,7 @@ def settings(tmp_path, consumers):
 
 
 @pytest.fixture
-def payload():
+def payload() -> dict[str, Any]:
     return {
         "origin": "flowers.test",
         "category": "listing",
@@ -62,14 +66,14 @@ def payload():
 
 
 class Providers:
-    def __init__(self):
-        self.tokens = []
-        self.emails = []
-        self.status = 201
-        self.verification = None
+    def __init__(self) -> None:
+        self.tokens: list[str] = []
+        self.emails: list[tuple[str, dict[str, Any]]] = []
+        self.status: int | Exception = 201
+        self.verification: httpx.Response | Exception | None = None
         self.spans = InMemorySpanExporter()
 
-    async def dispatch(self, request):
+    async def dispatch(self, request: httpx.Request) -> httpx.Response:
         if request.url.host == "challenges.cloudflare.com":
             form = parse_qs(request.content.decode())
             self.tokens.append(form["response"][0])
@@ -86,18 +90,18 @@ class Providers:
             raise self.status
         return httpx.Response(self.status, text="private provider details")
 
-    def app(self, settings):
+    def app(self, settings: Settings) -> FastAPI:
         provider = TracerProvider(sampler=ALWAYS_ON)
         provider.add_span_processor(SimpleSpanProcessor(self.spans))
         return create_app(settings, transport=httpx.MockTransport(self.dispatch), tracing=provider)
 
 
 @pytest.fixture
-def providers():
+def providers() -> Providers:
     return Providers()
 
 
 @pytest.fixture
-def client(settings, providers):
+def client(settings: Settings, providers: Providers) -> Iterator[TestClient]:
     with TestClient(providers.app(settings)) as client:
         yield client

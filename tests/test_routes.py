@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 URL = "/contact/send/message"
 
 
-def test_prefix_and_status(client):
+def test_prefix_and_status(client) -> None:
     assert client.get("/status").status_code == 404
     response = client.get("/contact/status")
     assert response.json() == {"status": "ok"}
@@ -12,7 +12,7 @@ def test_prefix_and_status(client):
     assert client.head("/contact/status").status_code == 200
 
 
-def test_quota_and_preflights(settings, providers, payload, monkeypatch):
+def test_quota_and_preflights(settings, providers, payload, monkeypatch) -> None:
     monkeypatch.setattr("contactus.access.traffic.monotonic", lambda: 60)
     with TestClient(providers.app(settings)) as client:
         origin = "https://flowers.test"
@@ -40,7 +40,7 @@ def test_quota_and_preflights(settings, providers, payload, monkeypatch):
         ("{}", "application/json", "gzip", 415),
     ],
 )
-def test_request_limits(client, providers, data, mime, encoding, status):
+def test_request_limits(client, providers, data, mime, encoding, status) -> None:
     response = client.post(
         URL, content=data, headers={"content-type": mime, "content-encoding": encoding}
     )
@@ -60,14 +60,14 @@ def test_request_limits(client, providers, data, mime, encoding, status):
         ({"turnstileToken": "x" * 2049}, 400, "invalid-cloudflare-token"),
     ],
 )
-def test_rejections_before_provider(client, payload, providers, patch, status, reason):
+def test_rejections_before_provider(client, payload, providers, patch, status, reason) -> None:
     response = client.post(URL, json={**payload, **patch})
     assert response.status_code == status
     assert response.json()["reason"] == reason
     assert not providers.tokens
 
 
-def test_fields(client, payload, providers):
+def test_fields(client, payload, providers) -> None:
     payload["fields"]["email"] = "a..b@example.org"
     assert client.post(URL, json=payload).json()["reason"] == "invalid-email"
     payload["fields"]["email"] = "a@example.org"
@@ -79,7 +79,7 @@ def test_fields(client, payload, providers):
     assert providers.emails[0][1]["to"] == [{"email": "admin@flowers.test"}]
 
 
-def test_recipient_resolution(client, payload, providers):
+def test_recipient_resolution(client, payload, providers) -> None:
     headers = {"Origin": "https://school.test"}
     assert client.post(URL, json=payload, headers=headers).status_code == 403
     assert not providers.tokens
@@ -92,7 +92,7 @@ def test_recipient_resolution(client, payload, providers):
     assert "recipient" not in mail["params"]
 
 
-def test_delivery_and_safe_tracing(client, payload, providers):
+def test_delivery_and_safe_tracing(client, payload, providers) -> None:
     assert client.post(URL, json=payload).json() == {"status": "ok"}
     key, mail = providers.emails[0]
     assert key == "key-flowers.test"
@@ -123,14 +123,14 @@ def test_delivery_and_safe_tracing(client, payload, providers):
         assert private not in span.to_json()
 
 
-def test_streaming_body_limit(client, providers):
+def test_streaming_body_limit(client, providers) -> None:
     pieces = (part for part in [b" " * 16384, b" " * 16384, b"{}"])
     response = client.post(URL, content=pieces, headers={"content-type": "application/json"})
     assert response.status_code == 413
     assert not providers.tokens
 
 
-def test_same_message_isolated_by_hostname(client, providers, payload):
+def test_same_message_isolated_by_hostname(client, providers, payload) -> None:
     payload["category"] = "general"
     assert client.post(URL, json=payload).status_code == 200
     payload.update(origin="school.test", turnstileToken="different")
@@ -143,3 +143,14 @@ def test_same_message_isolated_by_hostname(client, providers, payload):
     assert key == "key-school.test"
     assert mail["sender"] == {"email": "hello@school.test"}
     assert mail["templateId"] == 2
+
+
+def test_normalised_hostname_selects_consumer(client, providers, payload) -> None:
+    payload.update(origin=" SCHOOL.TEST ", category=" group ")
+    response = client.post(URL, headers={"Origin": "https://school.test"}, json=payload)
+    assert response.status_code == 200
+    ((key, mail),) = providers.emails
+    assert key == "key-school.test"
+    assert mail["to"] == [{"email": "admin@school.test"}]
+    assert mail["params"]["origin"] == "school.test"
+    assert mail["params"]["category"] == "group"

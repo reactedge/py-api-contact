@@ -11,6 +11,7 @@ from contactus.model.contact.mail import EnquirySender
 from contactus.model.contact.submission import ContactSubmission
 from contactus.model.contact.submission_attempts import SubmissionAttempts
 from contactus.model.contact.turnstile import TurnstileVerifier
+from contactus.model.contact.validation import SubmissionValidator
 
 
 def lifespan(
@@ -25,7 +26,10 @@ def lifespan(
                 transport=transport, timeout=10, follow_redirects=False, trust_env=False
             ) as client:
                 app.state.submission = ContactSubmission(
-                    settings, TurnstileVerifier(client), attempts, EnquirySender(client)
+                    SubmissionValidator(settings.consumers),
+                    TurnstileVerifier(client),
+                    attempts,
+                    EnquirySender(client, settings.brevo_endpoint),
                 )
                 try:
                     yield

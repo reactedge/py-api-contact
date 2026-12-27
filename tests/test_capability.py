@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 
-def test_contact_capabilities():
+def test_contact_capabilities() -> None:
     root = Path(__file__).resolve().parents[1]
     manifest = json.loads((root / "capability.json").read_text())
     assert manifest["id"] == "contactus"
@@ -16,7 +16,7 @@ def test_contact_capabilities():
     assert len(descriptions) == len(set(descriptions))
 
 
-def test_capability_references():
+def test_capability_references() -> None:
     root = Path(__file__).resolve().parents[1]
     manifest = json.loads((root / "capability.json").read_text())
     known = {
