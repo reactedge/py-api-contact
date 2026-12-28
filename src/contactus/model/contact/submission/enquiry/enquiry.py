@@ -13,6 +13,7 @@ class Enquiry:
     name: str
     email: str
     message: str
+    additional_fields: tuple[tuple[str, str], ...] = ()
 
     @classmethod
     def parse(cls, hostname: str, category: str, fields: dict[str, str]) -> "Enquiry":
@@ -25,4 +26,15 @@ class Enquiry:
             raise ContactError(400, "invalid-email", "Invalid email address")
         if len(message.encode()) > 2000:
             raise ContactError(400, "message-too-long", "Message too long")
-        return cls(hostname, category, name, email, message)
+        return cls(hostname, category, name, email, message, cls._additional_fields(fields))
+
+    @staticmethod
+    def _additional_fields(fields: dict[str, str]) -> tuple[tuple[str, str], ...]:
+        additional = []
+        for key, value in fields.items():
+            if key in {"name", "email", "message"}:
+                continue
+            label = PlainText.single_line(key)
+            if label:
+                additional.append((label, PlainText.single_line(value)))
+        return tuple(additional)
