@@ -8,7 +8,7 @@ class Site:
 
     @classmethod
     def verify(cls, host: str, origins: list[str]) -> None:
-        if len(host) > 253 or not all(cls._LABEL.fullmatch(label) for label in host.split(".")):
+        if len(host) > 253 or not all(cls._LABEL.fullmatch(part) for part in host.split(".")):
             raise ValueError("CONSUMERS keys must be lowercase hostnames")
         for origin in origins:
             BrowserOrigin.verify(origin, host)

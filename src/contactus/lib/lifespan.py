@@ -21,11 +21,11 @@ class Lifespan:
         provider: TracerProvider,
         transport: httpx.AsyncBaseTransport | None,
     ) -> None:
-        self._tracer_provider = provider
+        self._provider = provider
         self._transport = transport
         self._attempts = SubmissionAttempts(settings.contact_submissions_db)
         self._validator = SubmissionValidator(settings.consumers)
-        self._brevo_endpoint = settings.brevo_endpoint
+        self._endpoint = settings.brevo_endpoint
 
     @asynccontextmanager
     async def manage(self, app: FastAPI) -> AsyncIterator[None]:
@@ -33,19 +33,19 @@ class Lifespan:
             await asyncio.to_thread(self._attempts.initialise)
             async with httpx.AsyncClient(
                 transport=self._transport, timeout=10, follow_redirects=False, trust_env=False
-            ) as http_client:
+            ) as client:
                 app.state.submission = ContactSubmission(
                     self._validator,
-                    TurnstileVerifier(http_client),
+                    TurnstileVerifier(client),
                     self._attempts,
-                    EnquirySender(http_client, self._brevo_endpoint),
+                    EnquirySender(client, self._endpoint),
                 )
                 try:
                     yield
                 finally:
                     del app.state.submission
         finally:
-            await asyncio.to_thread(self._tracer_provider.shutdown)
+            await asyncio.to_thread(self._provider.shutdown)
 
     @staticmethod
     def submission(request: Request) -> ContactSubmission:

@@ -10,12 +10,12 @@ def test_entry_point(settings, providers) -> None:
     app = providers.app(settings)
     with (
         patch("contactus.main.Settings", return_value=settings),
-        patch("contactus.main.create_app", return_value=app) as app_factory,
-        patch("contactus.main.uvicorn.run") as run_server,
+        patch("contactus.main.create_app", return_value=app) as factory,
+        patch("contactus.main.uvicorn.run") as serve,
     ):
         run()
-    app_factory.assert_called_once_with(settings)
-    run_server.assert_called_once_with(app, host="127.0.0.1", port=settings.port, access_log=False)
+    factory.assert_called_once_with(settings)
+    serve.assert_called_once_with(app, host="127.0.0.1", port=settings.port, access_log=False)
 
 
 @pytest.mark.parametrize("prefix", ["", "/contact", "/api/contact"])

@@ -8,23 +8,23 @@ from ..events import ContactEvent
 from .response import ObservedResponse
 
 
-class RequestTracingMiddleware:
+class Observation:
     def __init__(self, app: ASGIApp, provider: TracerProvider, submit: str) -> None:
         self._app = app
         self._tracer = provider.get_tracer("contactus")
-        self._submit_path = submit
+        self._submit = submit
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             await self._app(scope, receive, send)
             return
-        operation_name = (
+        operation = (
             "contact.submit"
-            if scope["path"] == self._submit_path and scope["method"] == "POST"
+            if scope["path"] == self._submit and scope["method"] == "POST"
             else "contact.http"
         )
         with self._tracer.start_as_current_span(
-            operation_name,
+            operation,
             kind=trace.SpanKind.SERVER,
             record_exception=False,
             set_status_on_exception=False,
@@ -37,7 +37,3 @@ class RequestTracingMiddleware:
                 await self._app(scope, receive, response.send)
             finally:
                 response.finish(span, disconnected=scope.get("contact.disconnected", False))
-
-
-# Preserve the original import for existing callers.
-Observation = RequestTracingMiddleware

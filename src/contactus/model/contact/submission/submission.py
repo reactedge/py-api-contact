@@ -26,12 +26,12 @@ class ContactSubmission:
 
     async def submit(self, body: ContactRequest, origin: str | None) -> None:
         try:
-            enquiry, token, consumer = self._validator.validate(body, origin)
+            enquiry, token, site = self._validator.validate(body, origin)
         except ContactError as exc:
             ContactEvent.record("validation.failed", exc.reason)
             raise
         ContactEvent.record("validation.succeeded")
-        await self._verification.verify(token, enquiry.origin, consumer.turnstile_secret)
+        await self._verification.verify(token, enquiry.origin, site.turnstile_secret)
         if not await to_thread(self._attempts.claim, enquiry, token):
             ContactEvent.record("duplicate.detected", "duplicate-submission")
             raise ContactError(
@@ -39,4 +39,4 @@ class ContactSubmission:
                 "duplicate-submission",
                 "An email submission has already been attempted for this enquiry",
             )
-        await self._sender.send(enquiry, consumer.delivery_for(enquiry.category))
+        await self._sender.send(enquiry, site.delivery_for(enquiry.category))

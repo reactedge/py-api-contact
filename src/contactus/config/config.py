@@ -29,7 +29,7 @@ class Settings(BaseSettings):
 
     @property
     def origins(self) -> list[str]:
-        return [origin for consumer in self.consumers.values() for origin in consumer.origins]
+        return [origin for site in self.consumers.values() for origin in site.origins]
 
     @field_validator("consumers")
     @classmethod
