@@ -87,20 +87,20 @@ def test_additional_fields(client, payload, providers) -> None:
     response = client.post(URL, json=payload)
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
-    ((_, mail),) = providers.emails
-    assert mail["params"]["message"] == (
+    ((_, brevo_payload),) = providers.emails
+    assert brevo_payload["params"]["message"] == (
         "Hello\nWorld\n\nDelivery date: Sunday\nBouquet: Rosés\ncategory: gift"
     )
-    assert mail["params"]["category"] == "listing"
-    assert mail["to"] == [{"email": "team@flowers.test"}]
+    assert brevo_payload["params"]["category"] == "listing"
+    assert brevo_payload["to"] == [{"email": "team@flowers.test"}]
 
 
 def test_additional_fields_sanitised(client, payload, providers) -> None:
     payload["fields"][" <b>Call</b>\r\ntime "] = " <i>After</i>\x00six<script>hidden</script> "
     payload["fields"]["<style>hidden</style>"] = "unlabelled"
     assert client.post(URL, json=payload).status_code == 200
-    ((_, mail),) = providers.emails
-    assert mail["params"]["message"] == "Hello\nWorld\n\nCall time: After six"
+    ((_, brevo_payload),) = providers.emails
+    assert brevo_payload["params"]["message"] == "Hello\nWorld\n\nCall time: After six"
 
 
 def test_recipient_resolution(client, payload, providers) -> None:

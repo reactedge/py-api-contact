@@ -30,11 +30,11 @@ class Enquiry:
 
     @staticmethod
     def _additional_fields(fields: dict[str, str]) -> tuple[tuple[str, str], ...]:
-        additional = []
-        for key, value in fields.items():
-            if key in {"name", "email", "message"}:
+        cleaned_fields = []
+        for raw_label, raw_value in fields.items():
+            if raw_label in {"name", "email", "message"}:
                 continue
-            label = PlainText.single_line(key)
+            label = PlainText.single_line(raw_label)
             if label:
-                additional.append((label, PlainText.single_line(value)))
-        return tuple(additional)
+                cleaned_fields.append((label, PlainText.single_line(raw_value)))
+        return tuple(cleaned_fields)
