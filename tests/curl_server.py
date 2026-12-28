@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import uvicorn
-from conftest import Providers
+from conftest import FakeProviders
 
 from contactus.config import Settings
 
@@ -25,4 +25,4 @@ if __name__ == "__main__":
                 }
             },
         )
-        uvicorn.run(Providers().app(settings), host="127.0.0.1", port=8002, access_log=False)
+        uvicorn.run(FakeProviders().app(settings), host="127.0.0.1", port=8002, access_log=False)

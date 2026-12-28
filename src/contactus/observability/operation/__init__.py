@@ -1,3 +1,3 @@
-from .operation import Observation
+from .operation import Observation, RequestTracingMiddleware
 
-__all__ = ["Observation"]
+__all__ = ["RequestTracingMiddleware", "Observation"]

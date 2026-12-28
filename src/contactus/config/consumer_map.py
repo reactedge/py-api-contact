@@ -11,7 +11,7 @@ class ConsumerMap:
 
     @staticmethod
     def _unique_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
-        result = dict(pairs)
-        if len(result) != len(pairs):
+        entries = dict(pairs)
+        if len(entries) != len(pairs):
             raise ValueError("Duplicate key in CONSUMERS")
-        return result
+        return entries

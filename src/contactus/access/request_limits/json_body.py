@@ -14,21 +14,21 @@ class JsonBody:
     _MAX_BYTES = 32 * 1024
 
     def __init__(self, data: bytes, receive: Receive) -> None:
-        self._data: bytes | None = data
+        self._body_bytes: bytes | None = data
         self._receive = receive
 
     @classmethod
     async def read(cls, request: Request) -> Self:
         JsonHeaders.verify(request.headers)
-        data = bytearray()
+        buffer = bytearray()
         async for chunk in request.stream():
-            if len(data) + len(chunk) > cls._MAX_BYTES:
+            if len(buffer) + len(chunk) > cls._MAX_BYTES:
                 raise ContactError(413, "payload-too-large", "Payload too large")
-            data.extend(chunk)
-        return cls(bytes(data), request.receive)
+            buffer.extend(chunk)
+        return cls(bytes(buffer), request.receive)
 
     async def replay(self) -> Message:
-        if self._data is None:
+        if self._body_bytes is None:
             return await self._receive()
-        data, self._data = self._data, None
-        return {"type": "http.request", "body": data, "more_body": False}
+        body, self._body_bytes = self._body_bytes, None
+        return {"type": "http.request", "body": body, "more_body": False}

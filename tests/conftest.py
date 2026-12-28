@@ -65,43 +65,45 @@ def payload() -> dict[str, Any]:
     }
 
 
-class Providers:
+class FakeProviders:
     def __init__(self) -> None:
         self.tokens: list[str] = []
         self.emails: list[tuple[str, dict[str, Any]]] = []
-        self.status: int | Exception = 201
-        self.verification: httpx.Response | Exception | None = None
+        self.brevo_outcome: int | Exception = 201
+        self.turnstile_outcome: httpx.Response | Exception | None = None
         self.spans = InMemorySpanExporter()
 
     async def dispatch(self, request: httpx.Request) -> httpx.Response:
         if request.url.host == "challenges.cloudflare.com":
             form = parse_qs(request.content.decode())
             self.tokens.append(form["response"][0])
-            if isinstance(self.verification, Exception):
-                raise self.verification
-            if self.verification is not None:
-                return self.verification
+            if isinstance(self.turnstile_outcome, Exception):
+                raise self.turnstile_outcome
+            if self.turnstile_outcome is not None:
+                return self.turnstile_outcome
             return httpx.Response(
                 200, json={"success": True, "hostname": form["secret"][0].removeprefix("secret-")}
             )
         assert request.url == httpx.URL("https://api.brevo.com/v3/smtp/email")
         self.emails.append((request.headers["api-key"], json.loads(request.content)))
-        if isinstance(self.status, Exception):
-            raise self.status
-        return httpx.Response(self.status, text="private provider details")
+        if isinstance(self.brevo_outcome, Exception):
+            raise self.brevo_outcome
+        return httpx.Response(self.brevo_outcome, text="private provider details")
 
     def app(self, settings: Settings) -> FastAPI:
-        provider = TracerProvider(sampler=ALWAYS_ON)
-        provider.add_span_processor(SimpleSpanProcessor(self.spans))
-        return create_app(settings, transport=httpx.MockTransport(self.dispatch), tracing=provider)
+        tracer_provider = TracerProvider(sampler=ALWAYS_ON)
+        tracer_provider.add_span_processor(SimpleSpanProcessor(self.spans))
+        return create_app(
+            settings, transport=httpx.MockTransport(self.dispatch), tracing=tracer_provider
+        )
 
 
 @pytest.fixture
-def providers() -> Providers:
-    return Providers()
+def providers() -> FakeProviders:
+    return FakeProviders()
 
 
 @pytest.fixture
-def client(settings: Settings, providers: Providers) -> Iterator[TestClient]:
+def client(settings: Settings, providers: FakeProviders) -> Iterator[TestClient]:
     with TestClient(providers.app(settings)) as client:
         yield client
