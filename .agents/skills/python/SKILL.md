@@ -5,6 +5,11 @@ description: Design, implement, refactor or review Python features using ReactEd
 
 # Python at ReactEdge
 
+## Choose meaningful names
+
+- Give every variable and class a name that makes its purpose clear to someone reading the file where it is defined. Name variables for what they represent and classes for the responsibility they own.
+- Use the shortest name that stays clear in context. For example, when a file handles both Turnstile and Brevo responses, use `verification_response` and `delivery_response` so readers can tell them apart.
+
 ## Keep interfaces small
 
 - Give each function or method one job and an explicit return type. Keep it within 30 lines including comments and blank lines, with cyclomatic complexity at most 10. Use early returns for invalid inputs. Extract a named decision or operation when branches obscure the main path.
