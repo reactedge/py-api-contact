@@ -5,7 +5,7 @@ description: Use when creating, changing or testing a ReactEdge Python API with 
 
 # Python API services
 
-Apply the [shared API standards](../api-service/SKILL.md). Follow the [Python naming guidance](../python/SKILL.md#choose-meaningful-names) for every variable and class. Use the [Python experiment](https://github.com/reactedge/python-experiment) as a reference for patterns. Keep example endpoints, chat models and local debugging artefacts out of production services.
+Apply the [shared API standards](../api-service/SKILL.md). Use the [Python experiment](https://github.com/reactedge/python-experiment) as a reference for patterns. Keep example endpoints, chat models and local debugging artefacts out of production services.
 
 ## Project and configuration
 

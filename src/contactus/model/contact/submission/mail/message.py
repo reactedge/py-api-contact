@@ -6,10 +6,10 @@ from ..enquiry import Enquiry
 class BrevoMessage:
     @staticmethod
     def build(enquiry: Enquiry, delivery: Delivery) -> dict[str, object]:
-        email_body = enquiry.message
+        message = enquiry.message
         if enquiry.additional_fields:
-            field_lines = (f"{label}: {value}" for label, value in enquiry.additional_fields)
-            email_body += "\n\n" + "\n".join(field_lines)
+            lines = (f"{key}: {value}" for key, value in enquiry.additional_fields)
+            message += "\n\n" + "\n".join(lines)
         return {
             "templateId": delivery.template_id,
             "sender": {"email": delivery.sender},
@@ -20,6 +20,6 @@ class BrevoMessage:
                 "category": enquiry.category,
                 "name": enquiry.name,
                 "email": enquiry.email,
-                "message": email_body,
+                "message": message,
             },
         }
