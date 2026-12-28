@@ -14,6 +14,13 @@
       ]
     },
     {
+      "description": "Include all additional enquiry fields submitted by a consumer in the resulting email without requiring changes to the service implementation or configuration.",
+      "tests": [
+        "tests/test_routes.py::test_additional_fields",
+        "tests/test_routes.py::test_additional_fields_sanitised"
+      ]
+    },
+    {
       "description": "Identify invalid submissions, failed verification and rate limits.",
       "tests": [
         "tests/test_routes.py::test_rejections_before_provider",

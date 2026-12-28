@@ -19,7 +19,7 @@ Check `curl http://127.0.0.1:8001/status` with the sample's empty prefix. The ex
 
 ## Try sending a message with curl
 
-Start the [local test server](tests/curl_server.py) from the repository root. It uses fake Turnstile and Brevo responses, so no email leaves your machine. It listens on port 8001 and discards its temporary database when stopped.
+Start the [local test server](tests/curl_server.py) from the repository root. It uses fake Turnstile and Brevo responses, so no email leaves your machine. It listens on port 8002 and discards its temporary database when stopped.
 
 ```sh
 uv run --frozen python tests/curl_server.py
@@ -30,7 +30,7 @@ Run the following requests in a second terminal. The test token works only with 
 ### send_message
 
 ```sh
-curl -sS -w '\nHTTP %{http_code}\n' http://127.0.0.1:8001/send/message \
+curl -sS -w '\nHTTP %{http_code}\n' http://127.0.0.1:8002/send/message \
   -H 'Content-Type: application/json' \
   -H 'Origin: https://flowers.test' \
   -d '{
@@ -43,12 +43,43 @@ curl -sS -w '\nHTTP %{http_code}\n' http://127.0.0.1:8001/send/message \
 
 Expect HTTP 200 and `{"status":"ok"}`. Repeating this request within 15 minutes returns HTTP 409. Restart the test server to reset duplicate protection.
 
+### send_message_with_additional_fields
+
+Include extra string fields such as `Delivery date` and `Bouquet` alongside the required fields.
+
+```sh
+curl -sS -w '\nHTTP %{http_code}\n' http://127.0.0.1:8002/send/message \
+  -H 'Content-Type: application/json' \
+  -H 'Origin: https://flowers.test' \
+  -d '{
+    "origin": "flowers.test",
+    "category": "delivery",
+    "fields": {
+      "name": "Alex",
+      "email": "alex@example.org",
+      "message": "Can you deliver before noon?",
+      "Delivery date": "Sunday",
+      "Bouquet": "Pink roses"
+    },
+    "turnstileToken": "test-token-extra"
+  }'
+```
+
+Expect HTTP 200 and `{"status":"ok"}`. The service sends the following message to the fake email provider.
+
+```text
+Can you deliver before noon?
+
+Delivery date: Sunday
+Bouquet: Pink roses
+```
+
 ### send_message_with_invalid_payload
 
 The request omits the required `fields` object.
 
 ```sh
-curl -sS -w '\nHTTP %{http_code}\n' http://127.0.0.1:8001/send/message \
+curl -sS -w '\nHTTP %{http_code}\n' http://127.0.0.1:8002/send/message \
   -H 'Content-Type: application/json' \
   -H 'Origin: https://flowers.test' \
   -d '{
@@ -65,7 +96,7 @@ Expect HTTP 400 and `{"error":"Invalid payload","reason":"invalid-payload"}`.
 The browser origin differs from the website named in the payload.
 
 ```sh
-curl -sS -w '\nHTTP %{http_code}\n' http://127.0.0.1:8001/send/message \
+curl -sS -w '\nHTTP %{http_code}\n' http://127.0.0.1:8002/send/message \
   -H 'Content-Type: application/json' \
   -H 'Origin: https://other.test' \
   -d '{
@@ -94,6 +125,8 @@ Point the Contact Us contract's `data.endpoint` at the deployed service prefix f
   "turnstileToken": "<fresh token>"
 }
 ```
+
+Add any extra string fields alongside `name`, `email` and `message`. The service appends them to the email message in submission order, one line per field (for example, `Delivery date: Sunday`). It strips markup, flattens line breaks and skips empty labels. Extra fields do not affect routing or duplicate detection.
 
 A successful submission returns HTTP 200 and `{"status":"ok"}` after Brevo accepts the request with HTTP 201. This does not confirm inbox delivery.
 
