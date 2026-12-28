@@ -15,14 +15,14 @@ class SubmissionValidator:
         token = body.token
         if not token or not token.strip():
             raise ContactError(400, "missing-cloudflare-token", "Missing Cloudflare token")
-        claimed_hostname = body.origin.strip().lower()
-        consumer = self._consumers.get(claimed_hostname)
-        if consumer is None or (origin is not None and origin not in consumer.origins):
+        hostname = body.origin.strip().lower()
+        site = self._consumers.get(hostname)
+        if site is None or (origin is not None and origin not in site.origins):
             raise ContactError(403, "forbidden-origin", "Forbidden")
         category = body.category.strip()
-        if category not in consumer.categories:
+        if category not in site.categories:
             raise ContactError(400, "invalid-category", "Invalid category")
-        enquiry = Enquiry.parse(claimed_hostname, category, body.fields)
+        enquiry = Enquiry.parse(hostname, category, body.fields)
         if len(token) > 2048:
             raise ContactError(400, "invalid-cloudflare-token", "Invalid Cloudflare token")
-        return enquiry, token, consumer
+        return enquiry, token, site

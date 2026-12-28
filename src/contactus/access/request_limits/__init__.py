@@ -1,4 +1,4 @@
 from .request_limits import RequestLimits
-from .traffic import SubmissionRateLimiter, Traffic
+from .traffic import Traffic
 
-__all__ = ["RequestLimits", "SubmissionRateLimiter", "Traffic"]
+__all__ = ["RequestLimits", "Traffic"]
