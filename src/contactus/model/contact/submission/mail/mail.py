@@ -18,19 +18,19 @@ class EnquirySender:
 
     async def send(self, enquiry: Enquiry, delivery: Delivery) -> None:
         ContactEvent.record("email.requested")
-        status = None
+        provider_status = None
         try:
-            status = await self._submit(enquiry, delivery)
-            DeliveryOutcome.verify(status)
+            provider_status = await self._submit(enquiry, delivery)
+            DeliveryOutcome.verify(provider_status)
         except ContactError as exc:
-            ContactEvent.record("email.failed", exc.reason, status)
+            ContactEvent.record("email.failed", exc.reason, provider_status)
             raise
-        ContactEvent.record("email.accepted", status=status)
+        ContactEvent.record("email.accepted", status=provider_status)
 
     async def _submit(self, enquiry: Enquiry, delivery: Delivery) -> int:
         try:
             async with asyncio.timeout(10):
-                response = await self._client.post(
+                brevo_response = await self._client.post(
                     self._endpoint,
                     json=BrevoMessage.build(enquiry, delivery),
                     headers={"api-key": delivery.api_key.get_secret_value()},
@@ -39,4 +39,4 @@ class EnquirySender:
             raise DeliveryOutcome.uncertain(timeout=True) from None
         except httpx.HTTPError:
             raise DeliveryOutcome.uncertain(timeout=False) from None
-        return response.status_code
+        return brevo_response.status_code

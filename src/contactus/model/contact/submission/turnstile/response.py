@@ -10,25 +10,27 @@ class TurnstileResponse:
     def validate(cls, response: httpx.Response, host: str) -> None:
         if not response.is_success:
             raise TurnstileErrors.unavailable(f"siteverify-http-{response.status_code}")
-        result = cls._parse(response)
-        errors = TurnstileErrors.filter(result.get("error-codes"))
-        if "internal-error" in errors:
+        verification_payload = cls._parse(response)
+        error_codes = TurnstileErrors.filter(verification_payload.get("error-codes"))
+        if "internal-error" in error_codes:
             raise TurnstileErrors.unavailable("internal-error")
-        if not isinstance(result.get("success"), bool):
+        if not isinstance(verification_payload.get("success"), bool):
             raise TurnstileErrors.unavailable("siteverify-invalid-response")
-        if result["success"]:
-            hostname = result.get("hostname")
-            if isinstance(hostname, str) and hostname.lower() == host:
+        if verification_payload["success"]:
+            returned_hostname = verification_payload.get("hostname")
+            if isinstance(returned_hostname, str) and returned_hostname.lower() == host:
                 return
-            errors = ["hostname-mismatch"]
-        raise ContactError(403, "cloudflare-rejected", "Cloudflare rejected the submission", errors)
+            error_codes = ["hostname-mismatch"]
+        raise ContactError(
+            403, "cloudflare-rejected", "Cloudflare rejected the submission", error_codes
+        )
 
     @staticmethod
     def _parse(response: httpx.Response) -> dict[str, object]:
         try:
-            result = response.json()
+            verification_payload = response.json()
         except (ValueError, RecursionError):
             raise TurnstileErrors.unavailable("siteverify-invalid-response") from None
-        if not isinstance(result, dict):
+        if not isinstance(verification_payload, dict):
             raise TurnstileErrors.unavailable("siteverify-invalid-response")
-        return result
+        return verification_payload

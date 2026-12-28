@@ -6,7 +6,7 @@ URL = "/contact/send/message"
 
 
 @pytest.mark.parametrize(
-    "verification,status,errors",
+    "turnstile_outcome,expected_status,expected_errors",
     [
         (
             httpx.Response(200, json={"success": True, "hostname": "school.test"}),
@@ -30,17 +30,19 @@ URL = "/contact/send/message"
         (httpx.ConnectError("private"), 502, ["siteverify-transport-error"]),
     ],
 )
-def test_verification_failures(client, providers, payload, verification, status, errors) -> None:
-    providers.verification = verification
-    result = client.post(URL, json=payload)
-    assert result.status_code == status
-    assert result.json()["errors"] == errors
+def test_verification_failures(
+    client, providers, payload, turnstile_outcome, expected_status, expected_errors
+) -> None:
+    providers.turnstile_outcome = turnstile_outcome
+    response = client.post(URL, json=payload)
+    assert response.status_code == expected_status
+    assert response.json()["errors"] == expected_errors
     assert not providers.emails
-    assert "private" not in result.text
+    assert "private" not in response.text
 
 
 @pytest.mark.parametrize(
-    "outcome,status,reason",
+    "brevo_outcome,expected_status,expected_reason",
     [
         (200, 502, "send-failed"),
         (401, 502, "send-failed"),
@@ -50,39 +52,41 @@ def test_verification_failures(client, providers, payload, verification, status,
         (httpx.ConnectError("private"), 502, "send-outcome-unknown"),
     ],
 )
-def test_mail_failures_do_not_retry(client, providers, payload, outcome, status, reason) -> None:
-    providers.status = outcome
-    result = client.post(URL, json=payload)
-    assert result.status_code == status
-    assert result.json()["reason"] == reason
-    assert "private" not in result.text
+def test_mail_failures_do_not_retry(
+    client, providers, payload, brevo_outcome, expected_status, expected_reason
+) -> None:
+    providers.brevo_outcome = brevo_outcome
+    response = client.post(URL, json=payload)
+    assert response.status_code == expected_status
+    assert response.json()["reason"] == expected_reason
+    assert "private" not in response.text
     assert len(providers.emails) == 1
 
 
 def test_timeout_persists_across_restart(settings, providers, payload) -> None:
-    providers.status = 504
-    with TestClient(providers.app(settings)) as first:
-        assert first.post(URL, json=payload).status_code == 504
+    providers.brevo_outcome = 504
+    with TestClient(providers.app(settings)) as initial_client:
+        assert initial_client.post(URL, json=payload).status_code == 504
     payload["turnstileToken"] = "fresh"
-    with TestClient(providers.app(settings)) as second:
-        assert second.post(URL, json=payload).status_code == 409
+    with TestClient(providers.app(settings)) as restarted_client:
+        assert restarted_client.post(URL, json=payload).status_code == 409
     assert len(providers.emails) == 1
 
 
 def test_replayed_token(client, payload, providers) -> None:
     assert client.post(URL, json=payload).status_code == 200
-    providers.verification = httpx.Response(
+    providers.turnstile_outcome = httpx.Response(
         200, json={"success": False, "error-codes": ["timeout-or-duplicate"]}
     )
     assert client.post(URL, json=payload).status_code == 403
     events = providers.spans.get_finished_spans()[-1].events
-    assert "contact.duplicate.detected" in [e.name for e in events]
+    assert "contact.duplicate.detected" in [event.name for event in events]
     assert len(providers.emails) == 1
 
 
 def test_replay_lookup_failure_preserves_rejection(client, settings, providers, payload) -> None:
     settings.contact_submissions_db.unlink()
-    providers.verification = httpx.Response(
+    providers.turnstile_outcome = httpx.Response(
         200, json={"success": False, "error-codes": ["timeout-or-duplicate"]}
     )
     response = client.post(URL, json=payload)

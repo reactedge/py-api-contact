@@ -7,11 +7,11 @@ class EmailAddress:
 
     @classmethod
     def is_valid(cls, value: str) -> bool:
-        local, _, domain = value.partition("@")
+        local_part, _, domain = value.partition("@")
         return (
             len(value) <= 254
-            and len(local) <= 64
+            and len(local_part) <= 64
             and "." in domain
-            and all(cls._ATOM.fullmatch(part) for part in local.split("."))
-            and all(cls._LABEL.fullmatch(part) for part in domain.split("."))
+            and all(cls._ATOM.fullmatch(atom) for atom in local_part.split("."))
+            and all(cls._LABEL.fullmatch(label) for label in domain.split("."))
         )

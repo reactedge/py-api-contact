@@ -34,7 +34,7 @@ def test_quota_and_preflights(settings, providers, payload, monkeypatch) -> None
 
 
 @pytest.mark.parametrize(
-    "data,mime,encoding,status",
+    "body,content_type,encoding,expected_status",
     [
         ("", "application/json", "identity", 400),
         ("{", "application/json", "identity", 400),
@@ -43,17 +43,17 @@ def test_quota_and_preflights(settings, providers, payload, monkeypatch) -> None
         ("{}", "application/json", "gzip", 415),
     ],
 )
-def test_request_limits(client, providers, data, mime, encoding, status) -> None:
+def test_request_limits(client, providers, body, content_type, encoding, expected_status) -> None:
     response = client.post(
-        URL, content=data, headers={"content-type": mime, "content-encoding": encoding}
+        URL, content=body, headers={"content-type": content_type, "content-encoding": encoding}
     )
-    assert response.status_code == status
+    assert response.status_code == expected_status
     assert response.json()["error"]
     assert providers.tokens == []
 
 
 @pytest.mark.parametrize(
-    "patch,status,reason",
+    "overrides,expected_status,expected_reason",
     [
         ({"origin": "malicious.test"}, 403, "forbidden-origin"),
         ({"category": "tutor"}, 400, "invalid-category"),
@@ -63,10 +63,12 @@ def test_request_limits(client, providers, data, mime, encoding, status) -> None
         ({"turnstileToken": "x" * 2049}, 400, "invalid-cloudflare-token"),
     ],
 )
-def test_rejections_before_provider(client, payload, providers, patch, status, reason) -> None:
-    response = client.post(URL, json={**payload, **patch})
-    assert response.status_code == status
-    assert response.json()["reason"] == reason
+def test_rejections_before_provider(
+    client, payload, providers, overrides, expected_status, expected_reason
+) -> None:
+    response = client.post(URL, json={**payload, **overrides})
+    assert response.status_code == expected_status
+    assert response.json()["reason"] == expected_reason
     assert not providers.tokens
 
 
@@ -110,19 +112,19 @@ def test_recipient_resolution(client, payload, providers) -> None:
     headers = {"Origin": "https://flowers.test"}
     payload["fields"]["recipient"] = "user@example.org"
     assert client.post(URL, json=payload, headers=headers).status_code == 200
-    key, mail = providers.emails[0]
-    assert key == "key-flowers.test"
-    assert mail["to"] == [{"email": "team@flowers.test"}]
-    assert "recipient" not in mail["params"]
+    api_key, brevo_payload = providers.emails[0]
+    assert api_key == "key-flowers.test"
+    assert brevo_payload["to"] == [{"email": "team@flowers.test"}]
+    assert "recipient" not in brevo_payload["params"]
 
 
 def test_delivery_and_safe_tracing(client, payload, providers) -> None:
     assert client.post(URL, json=payload).json() == {"status": "ok"}
-    key, mail = providers.emails[0]
-    assert key == "key-flowers.test"
-    assert mail["templateId"] == 1
-    assert mail["replyTo"] == {"email": "a@example.org"}
-    assert mail["params"] == dict(
+    api_key, brevo_payload = providers.emails[0]
+    assert api_key == "key-flowers.test"
+    assert brevo_payload["templateId"] == 1
+    assert brevo_payload["replyTo"] == {"email": "a@example.org"}
+    assert brevo_payload["params"] == dict(
         origin="flowers.test",
         name="Visitor",
         message="Hello\nWorld",
@@ -130,7 +132,7 @@ def test_delivery_and_safe_tracing(client, payload, providers) -> None:
         email="a@example.org",
     )
     (span,) = providers.spans.get_finished_spans()
-    assert [e.name for e in span.events] == [
+    assert [event.name for event in span.events] == [
         "contact." + stage
         for stage in (
             "api.received",
@@ -143,13 +145,13 @@ def test_delivery_and_safe_tracing(client, payload, providers) -> None:
         )
     ]
     assert span.attributes["http.response.status_code"] == 200
-    for private in ["Visitor", "a@example.org", "Hello", "private-token", key]:
-        assert private not in span.to_json()
+    for sensitive_value in ["Visitor", "a@example.org", "Hello", "private-token", api_key]:
+        assert sensitive_value not in span.to_json()
 
 
 def test_streaming_body_limit(client, providers) -> None:
-    pieces = (part for part in [b" " * 16384, b" " * 16384, b"{}"])
-    response = client.post(URL, content=pieces, headers={"content-type": "application/json"})
+    body_chunks = (chunk for chunk in [b" " * 16384, b" " * 16384, b"{}"])
+    response = client.post(URL, content=body_chunks, headers={"content-type": "application/json"})
     assert response.status_code == 413
     assert not providers.tokens
 
@@ -159,25 +161,25 @@ def test_same_message_isolated_by_hostname(client, providers, payload) -> None:
     assert client.post(URL, json=payload).status_code == 200
     payload.update(origin="school.test", turnstileToken="different")
     assert client.post(URL, json=payload).status_code == 200
-    assert [mail["to"][0]["email"] for _, mail in providers.emails] == [
+    assert [brevo_payload["to"][0]["email"] for _, brevo_payload in providers.emails] == [
         "admin@flowers.test",
         "admin@school.test",
     ]
-    key, mail = providers.emails[1]
-    assert key == "key-school.test"
-    assert mail["sender"] == {"email": "hello@school.test"}
-    assert mail["templateId"] == 2
+    api_key, brevo_payload = providers.emails[1]
+    assert api_key == "key-school.test"
+    assert brevo_payload["sender"] == {"email": "hello@school.test"}
+    assert brevo_payload["templateId"] == 2
 
 
 def test_normalised_hostname_selects_consumer(client, providers, payload) -> None:
     payload.update(origin=" SCHOOL.TEST ", category=" group ")
     response = client.post(URL, headers={"Origin": "https://school.test"}, json=payload)
     assert response.status_code == 200
-    ((key, mail),) = providers.emails
-    assert key == "key-school.test"
-    assert mail["to"] == [{"email": "admin@school.test"}]
-    assert mail["params"]["origin"] == "school.test"
-    assert mail["params"]["category"] == "group"
+    ((api_key, brevo_payload),) = providers.emails
+    assert api_key == "key-school.test"
+    assert brevo_payload["to"] == [{"email": "admin@school.test"}]
+    assert brevo_payload["params"]["origin"] == "school.test"
+    assert brevo_payload["params"]["category"] == "group"
 
 
 def test_request_at_body_limit(client, payload, providers) -> None:

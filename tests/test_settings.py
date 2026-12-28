@@ -22,29 +22,31 @@ def test_local_example(tmp_path, monkeypatch, providers) -> None:
 @pytest.mark.parametrize("stage", ["development", "staging", "production"])
 def test_environment_isolation(stage, tmp_path, consumers, monkeypatch) -> None:
     host = f"{stage}.test"
-    site = {**consumers["school.test"], "origins": [f"https://{host}"]}
-    path = tmp_path / f".env.{stage}"
-    path.write_text(f"CONSUMERS='{json.dumps({host: site})}'\n")
+    consumer = {**consumers["school.test"], "origins": [f"https://{host}"]}
+    env_path = tmp_path / f".env.{stage}"
+    env_path.write_text(f"CONSUMERS='{json.dumps({host: consumer})}'\n")
     monkeypatch.delenv("CONSUMERS", raising=False)
-    assert Settings(_env_file=path).origins == site["origins"]
+    assert Settings(_env_file=env_path).origins == consumer["origins"]
     monkeypatch.setenv("CONSUMERS", json.dumps(consumers))
-    assert set(Settings(_env_file=path).consumers) == set(consumers)
+    assert set(Settings(_env_file=env_path).consumers) == set(consumers)
     del consumers["flowers.test"]["brevo_api_key"]
     monkeypatch.setenv("CONSUMERS", json.dumps(consumers))
     with pytest.raises(ValidationError, match="brevo_api_key"):
         Settings(_env_file=Path(".env.example"))
 
 
-@pytest.mark.parametrize("raw", ["{}", "[]", "{"])
-def test_invalid_map(raw, monkeypatch) -> None:
-    monkeypatch.setenv("CONSUMERS", raw)
+@pytest.mark.parametrize("consumers_json", ["{}", "[]", "{"])
+def test_invalid_map(consumers_json, monkeypatch) -> None:
+    monkeypatch.setenv("CONSUMERS", consumers_json)
     with pytest.raises(ValidationError):
         Settings(_env_file=None)
 
 
 def test_duplicate_hostname(consumers, monkeypatch) -> None:
-    site = json.dumps(consumers["flowers.test"])
-    monkeypatch.setenv("CONSUMERS", f'{{"flowers.test":{site},"flowers.test":{site}}}')
+    consumer_json = json.dumps(consumers["flowers.test"])
+    monkeypatch.setenv(
+        "CONSUMERS", f'{{"flowers.test":{consumer_json},"flowers.test":{consumer_json}}}'
+    )
     with pytest.raises(ValidationError, match="Duplicate key"):
         Settings(_env_file=None)
 
@@ -72,10 +74,10 @@ def test_secrets_are_masked(settings) -> None:
 
 @pytest.mark.parametrize("host", ["", "*.test", "Site.test", "foo..test", "site.test:3000", "-bad"])
 def test_invalid_hostname(consumers, host) -> None:
-    site = consumers.pop("school.test")
-    site["origins"] = [f"https://{host}"]
+    consumer = consumers.pop("school.test")
+    consumer["origins"] = [f"https://{host}"]
     with pytest.raises(ValidationError):
-        Settings(_env_file=None, consumers={host: site})
+        Settings(_env_file=None, consumers={host: consumer})
 
 
 @pytest.mark.parametrize(
@@ -99,7 +101,7 @@ def test_invalid_browser_origin(consumers, origin) -> None:
 
 
 @pytest.mark.parametrize(
-    "patch",
+    "invalid_settings",
     [
         {"categories": []},
         {"categories": [" general"]},
@@ -112,8 +114,8 @@ def test_invalid_browser_origin(consumers, origin) -> None:
         {"category_recipients": {"listing": "other@school.test"}},
     ],
 )
-def test_invalid_consumer(consumers, patch) -> None:
-    consumers["school.test"].update(patch)
+def test_invalid_consumer(consumers, invalid_settings) -> None:
+    consumers["school.test"].update(invalid_settings)
     with pytest.raises(ValidationError):
         Settings(_env_file=None, consumers=consumers)
 
@@ -128,11 +130,11 @@ def test_consumer_categories(client, providers, payload) -> None:
 
 
 def test_legacy_endpoint_alias(settings, monkeypatch) -> None:
-    data = settings.model_dump(exclude={"brevo_endpoint"})
+    settings_fields = settings.model_dump(exclude={"brevo_endpoint"})
     monkeypatch.setenv("BREVO_ENDOINT", "https://legacy.test")
-    assert Settings(_env_file=None, **data).brevo_endpoint == "https://legacy.test"
+    assert Settings(_env_file=None, **settings_fields).brevo_endpoint == "https://legacy.test"
     monkeypatch.setenv("BREVO_ENDPOINT", "https://current.test")
-    assert Settings(_env_file=None, **data).brevo_endpoint == "https://current.test"
+    assert Settings(_env_file=None, **settings_fields).brevo_endpoint == "https://current.test"
 
 
 def test_multiple_origins_with_ports(consumers) -> None:
