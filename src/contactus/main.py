@@ -4,15 +4,12 @@ from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from opentelemetry.sdk.trace import TracerProvider
 
-from contactus.access.request_limits import RequestLimits, Traffic
+from contactus import routes
 from contactus.config import Settings
-from contactus.lib.cors import Cors
 from contactus.lib.errors import ContactError
 from contactus.lib.invalid_request import InvalidRequest
 from contactus.lib.lifespan import Lifespan
-from contactus.observability.operation import Observation
 from contactus.observability.tracing import Tracing
-from contactus.routes import contact, status
 
 
 def create_app(
@@ -32,13 +29,7 @@ def create_app(
     )
     app.add_exception_handler(RequestValidationError, InvalidRequest.handle)
     app.add_exception_handler(ContactError, ContactError.handle)
-    prefix = config.service_prefix
-    app.include_router(status.router, prefix=prefix)
-    app.include_router(contact.router, prefix=prefix)
-    submit_path = prefix + contact.PATH
-    app.add_middleware(RequestLimits, traffic=Traffic(submit_path, config.submissions_per_minute))
-    Cors.install(app, config.origins)
-    app.add_middleware(Observation, provider=provider, submit=submit_path)
+    routes.install(app, config, provider)
     return app
 
 

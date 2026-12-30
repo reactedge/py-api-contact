@@ -129,7 +129,7 @@ def test_delivery_and_safe_tracing(client, payload, providers) -> None:
         category="listing",
         email="a@example.org",
     )
-    (span,) = providers.spans.get_finished_spans()
+    provider, span, request = providers.spans.get_finished_spans()
     assert [e.name for e in span.events] == [
         "contact." + stage
         for stage in (
@@ -144,7 +144,7 @@ def test_delivery_and_safe_tracing(client, payload, providers) -> None:
     ]
     assert span.attributes["http.response.status_code"] == 200
     for private in ["Visitor", "a@example.org", "Hello", "private-token", key]:
-        assert private not in span.to_json()
+        assert all(private not in operation.to_json() for operation in (provider, span, request))
 
 
 def test_streaming_body_limit(client, providers) -> None:

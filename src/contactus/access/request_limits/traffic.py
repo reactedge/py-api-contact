@@ -4,15 +4,12 @@ from time import monotonic
 class Traffic:
     """Single-event-loop, per-process admission control. Status and OPTIONS pass through."""
 
-    def __init__(self, submit_path: str, limit: int) -> None:
-        self._submit_path = submit_path
+    def __init__(self, limit: int) -> None:
         self._limit = limit
         self._counts: dict[str, int] = {}
         self._minute = 0
 
-    def accepts(self, method: str, path: str, client: str) -> bool:
-        if method != "POST" or path != self._submit_path:
-            return True
+    def accepts(self, client: str) -> bool:
         minute = int(monotonic() // 60)
         if minute != self._minute:
             self._counts.clear()

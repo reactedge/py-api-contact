@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     )
     host: str = "127.0.0.1"
     submissions_per_minute: int = Field(default=30, gt=0)
+    journey_events_per_minute: int = Field(default=120, gt=0)
     port: int = Field(default=8001, gt=0, le=65535)
     service_prefix: str = Field(default="", pattern=r"^(/[A-Za-z0-9_-]+)*$")
     brevo_endpoint: str = Field(

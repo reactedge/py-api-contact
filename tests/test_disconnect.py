@@ -46,6 +46,10 @@ def test_disconnect_during_delivery(settings, providers, payload) -> None:
     status = asyncio.run(client.submit(providers.app(settings), json.dumps(payload).encode()))
     assert status == 200
     assert len(providers.emails) == 1
-    (span,) = providers.spans.get_finished_spans()
+    provider, span, request = providers.spans.get_finished_spans()
+    assert provider.name == "contact.provider" and provider.status.is_ok
+    assert span.name == "contact.submit" and request.name == "contact.request"
+    assert not span.status.is_ok and not request.status.is_ok
+    assert request.attributes["error.type"] == "client_disconnected"
     assert span.events[-2].name == "contact.email.accepted"
     assert span.events[-1].attributes["contact.error.code"] == "client-disconnected"

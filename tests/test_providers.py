@@ -75,7 +75,7 @@ def test_replayed_token(client, payload, providers) -> None:
         200, json={"success": False, "error-codes": ["timeout-or-duplicate"]}
     )
     assert client.post(URL, json=payload).status_code == 403
-    events = providers.spans.get_finished_spans()[-1].events
+    events = providers.finished_span("contact.submit").events
     assert "contact.duplicate.detected" in [e.name for e in events]
     assert len(providers.emails) == 1
 
