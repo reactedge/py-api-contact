@@ -7,6 +7,7 @@ from contactus.lib.lifespan import Lifespan
 from contactus.model.contact.contracts import ContactRequest, Success
 from contactus.model.contact.submission import ContactSubmission
 from contactus.observability.events import ContactEvent
+from contactus.observability.journey import Journey
 
 get_submission = Lifespan.submission
 
@@ -20,6 +21,7 @@ class ContactHandler:
     ) -> Success:
         try:
             await submission.submit(body, request.headers.get("origin"))
+            Journey.accepted(request)
         except ContactError:
             raise
         except Exception:

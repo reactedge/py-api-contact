@@ -10,7 +10,7 @@ from .traffic import Traffic
 
 
 class RequestLimits:
-    def __init__(self, app: ASGIApp, traffic: Traffic) -> None:
+    def __init__(self, app: ASGIApp, traffic: dict[str, Traffic]) -> None:
         self._app = app
         self._traffic = traffic
 
@@ -19,12 +19,13 @@ class RequestLimits:
             return await self._app(scope, receive, send)
         request = Request(scope, receive)
         client = request.client.host if request.client else "unknown"
-        if not self._traffic.accepts(request.method, scope["path"], client):
+        if request.method != "POST":
+            return await self._app(scope, receive, send)
+        policy = self._traffic.get(scope["path"])
+        if policy and not policy.accepts(client):
             ContactEvent.record("traffic.rejected", "too-many-requests")
             await JSONResponse({"error": "Too many requests"}, 429)(scope, receive, send)
             return
-        if request.method != "POST":
-            return await self._app(scope, receive, send)
         try:
             body = await JsonBody.read(request)
         except ClientDisconnect:
