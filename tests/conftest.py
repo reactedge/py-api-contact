@@ -8,7 +8,7 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.sdk.trace.sampling import ALWAYS_ON
@@ -89,6 +89,12 @@ class Providers:
         if isinstance(self.status, Exception):
             raise self.status
         return httpx.Response(self.status, text="private provider details")
+
+    def finished_spans(self, name: str) -> list[ReadableSpan]:
+        return [span for span in self.spans.get_finished_spans() if span.name == name]
+
+    def finished_span(self, name: str) -> ReadableSpan:
+        return self.finished_spans(name)[-1]
 
     def app(self, settings: Settings) -> FastAPI:
         provider = TracerProvider(sampler=ALWAYS_ON)

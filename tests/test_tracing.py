@@ -1,6 +1,9 @@
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from uuid import uuid4
 
 import grpc
+import httpx
 from fastapi.testclient import TestClient
 from opentelemetry.proto.collector.trace.v1 import trace_service_pb2 as messages
 from opentelemetry.proto.collector.trace.v1 import trace_service_pb2_grpc as rpc
@@ -8,7 +11,8 @@ from opentelemetry.proto.collector.trace.v1 import trace_service_pb2_grpc as rpc
 from contactus.main import create_app
 
 
-def test_otlp_grpc_flushes_on_shutdown(settings, monkeypatch) -> None:
+@contextmanager
+def collect_otlp(settings, monkeypatch):
     monkeypatch.setenv("OTEL_TRACES_SAMPLER", "always_on")
     monkeypatch.delenv("OTEL_TRACES_SAMPLER_ARG", raising=False)
     batches = []
@@ -25,12 +29,44 @@ def test_otlp_grpc_flushes_on_shutdown(settings, monkeypatch) -> None:
         settings.otel_endpoint = f"http://127.0.0.1:{port}"
         server.start()
         try:
-            with TestClient(create_app(settings)) as client:
-                assert client.get("/contact/status").status_code == 200
+            yield batches
         finally:
             server.stop(0).wait()
+
+
+def test_otlp_grpc_flushes_on_shutdown(settings, monkeypatch) -> None:
+    with collect_otlp(settings, monkeypatch) as batches:
+        with TestClient(create_app(settings)) as client:
+            assert client.get("/contact/status").status_code == 200
     (resource,) = batches
     attrs = {item.key: item.value.string_value for item in resource.resource.attributes}
     assert attrs["service.name"] == settings.otel_service_name
     assert attrs["service.version"] == settings.otel_version
     assert resource.scope_spans[0].spans[0].events[-1].name == "contact.api.succeeded"
+
+
+def test_exported_journey(settings, providers, payload, monkeypatch) -> None:
+    ids = {"correlationId": str(uuid4()), "submissionId": str(uuid4())}
+    headers = {"origin": "https://flowers.test"}
+    events = ["form-visited", "form-started", "form-submitted"]
+    with collect_otlp(settings, monkeypatch) as batches:
+        app = create_app(settings, transport=httpx.MockTransport(providers.dispatch))
+        with TestClient(app, headers=headers) as client:
+            for sequence, event in enumerate(events, 1):
+                body = {"event": event, "sequence": sequence, "correlationId": ids["correlationId"]}
+                assert client.post("/contact/events/contact", json=body).status_code == 204
+            assert client.post("/contact/send/message", params=ids, json=payload).status_code == 200
+    milestones = {}
+    for batch in batches:
+        for scope in batch.scope_spans:
+            for span in scope.spans:
+                attrs = {entry.key: entry.value.string_value for entry in span.attributes}
+                assert attrs["correlation.id"] == ids["correlationId"]
+                if "journey.event" in attrs:
+                    milestones[attrs["journey.event"]] = span.name
+    assert milestones == {
+        **dict.fromkeys(events, "contact.journey"),
+        "api-received": "contact.request",
+        "email-accepted": "contact.submit",
+    }
+    assert payload["turnstileToken"] not in str(batches)

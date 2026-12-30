@@ -7,6 +7,11 @@
       "description": "Correlate consented form milestones with API receipt and provider acceptance while preserving untracked submissions.",
       "tests": [
         "tests/test_journey.py::test_complete_journey",
+        "tests/test_journey.py::test_ordered_journey_attributes",
+        "tests/test_journey.py::test_concurrent_trace_isolation",
+        "tests/test_tracing.py::test_exported_journey",
+        "tests/test_journey.py::test_submission_trace",
+        "tests/test_journey.py::test_receipt_before_body_validation",
         "tests/test_journey.py::test_invalid_milestone",
         "tests/test_journey.py::test_journey_access",
         "tests/test_journey.py::test_untracked_submission",

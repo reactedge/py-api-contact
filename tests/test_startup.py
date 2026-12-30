@@ -31,7 +31,11 @@ def test_observation_wraps_cors_and_limits(settings, providers, prefix) -> None:
     assert response.status_code == 415
     assert response.headers["access-control-allow-origin"] == origin
     assert response.headers["cache-control"] == "no-store"
-    (span,) = providers.spans.get_finished_spans()
+    span, request = providers.spans.get_finished_spans()
+    assert request.name == "contact.request"
+    assert request.attributes["url.path"] == prefix + "/send/message"
+    assert request.attributes["http.response.status_code"] == 415
+    assert span.parent.span_id == request.context.span_id
     assert span.name == "contact.submit"
     assert span.attributes["http.response.status_code"] == 415
     assert not providers.tokens
@@ -42,3 +46,16 @@ def test_submission_lifetime(settings, providers) -> None:
     with TestClient(app):
         assert app.state.submission is not None
     assert not hasattr(app.state, "submission")
+
+
+def test_mounted_service_uses_the_same_route_for_telemetry_and_limits(
+    settings, providers, payload, monkeypatch
+) -> None:
+    monkeypatch.setattr("contactus.access.request_limits.traffic.monotonic", lambda: 60)
+    settings.submissions_per_minute = 1
+    with TestClient(providers.app(settings), root_path="/gateway") as client:
+        path = "/gateway/contact/send/message"
+        assert client.post(path, json=payload).status_code == 200
+        assert client.post(path, json=payload).status_code == 429
+    assert len(providers.finished_spans("contact.submit")) == 2
+    assert len(providers.emails) == 1

@@ -1,8 +1,8 @@
-from opentelemetry import trace
 from starlette.datastructures import MutableHeaders
 from starlette.types import Message, Send
 
-from ..events import ContactEvent
+from .events import ContactEvent
+from .operation import Operation
 
 
 class ObservedResponse:
@@ -16,11 +16,10 @@ class ObservedResponse:
             MutableHeaders(scope=message)["Cache-Control"] = "no-store"
         await self._send(message)
 
-    def finish(self, span: trace.Span, *, disconnected: bool) -> None:
-        ok = self._status < 400 and not disconnected
-        span.set_attribute("http.response.status_code", self._status)
-        span.set_status(trace.StatusCode.OK if ok else trace.StatusCode.ERROR)
+    def finish(self, *operations: Operation, disconnected: bool) -> None:
+        for operation in operations:
+            operation.complete(self._status, disconnected=disconnected)
         ContactEvent.record(
-            "api.succeeded" if ok else "api.failed",
+            "api.succeeded" if self._status < 400 and not disconnected else "api.failed",
             "client-disconnected" if disconnected else "",
         )

@@ -5,6 +5,7 @@ import httpx
 from contactus.config import Delivery
 from contactus.lib.errors import ContactError
 from contactus.observability.events import ContactEvent
+from contactus.observability.route_trace import RouteTrace
 
 from ..enquiry import Enquiry
 from .message import BrevoMessage
@@ -20,8 +21,10 @@ class EnquirySender:
         ContactEvent.record("email.requested")
         status = None
         try:
-            status = await self._submit(enquiry, delivery)
-            DeliveryOutcome.verify(status)
+            with RouteTrace.provider("contact.provider") as provider:
+                status = await self._submit(enquiry, delivery)
+                provider.set_attribute("http.response.status_code", status)
+                DeliveryOutcome.verify(status)
         except ContactError as exc:
             ContactEvent.record("email.failed", exc.reason, status)
             raise

@@ -1,3 +1,4 @@
+from starlette._utils import get_route_path
 from starlette.requests import ClientDisconnect, Request
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -21,7 +22,7 @@ class RequestLimits:
         client = request.client.host if request.client else "unknown"
         if request.method != "POST":
             return await self._app(scope, receive, send)
-        policy = self._traffic.get(scope["path"])
+        policy = self._traffic.get(get_route_path(scope))
         if policy and not policy.accepts(client):
             ContactEvent.record("traffic.rejected", "too-many-requests")
             await JSONResponse({"error": "Too many requests"}, 429)(scope, receive, send)
