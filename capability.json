@@ -4,7 +4,7 @@
   "description": "A Next.js app can submit website enquiries and check the outcome of each request.",
   "capabilities": [
     {
-      "description": "Correlate consented form milestones with API receipt and provider acceptance while preserving untracked submissions.",
+      "description": "Correlate consented widget visits and submission results with API receipt and email acceptance, while allowing untracked enquiries.",
       "tests": [
         "tests/test_journey.py::test_complete_journey",
         "tests/test_journey.py::test_ordered_journey_attributes",

@@ -1,27 +1,31 @@
-# Contact form journey
+# Contact form observability
 
-The optional browser endpoint is `POST /events/contact` under the same service
-prefix as `POST /send/message`. Both require the configured browser Origin for
-journey tracking. Only send events after analytics consent. The client must
-keep sending enquiries if analytics is unavailable.
-
-Example JSON body for the first visit
+Configure `integrations.contactusApi.journeyUrl` with the path `/events/contact`
+under the same service prefix as `/send/message`. Both POSTs require an allowed
+browser Origin for correlation. When observability is enabled and the host
+signals visibility and consent through `form-seen`, the widget sends this first
+event to the journey endpoint.
 
 ```json
-{"event":"form-visited","correlationId":"0530776d-32b9-4b79-9002-968ce78bda9a","sequence":1}
+{"event":"feature-seen","correlationId":"0530776d-32b9-4b79-9002-968ce78bda9a","sequence":1}
 ```
 
-The events endpoint accepts only `form-visited`, `form-started` and
-`form-submitted`, a UUIDv4 and a positive integer sequence. It returns 204
-and never invokes verification or email delivery. Extra fields are rejected.
+The endpoint accepts only `feature-seen`, `feature-complete` and `feature-failed`,
+a UUIDv4 correlation ID and a positive integer sequence. It returns 204
+without invoking verification or email delivery. Other event names and extra
+fields return 400. GA4 events `form_start` and `form_submit` go to the host's
+`window.dataLayer` when analytics is enabled.
+
 The per-client, per-process limit `JOURNEY_EVENTS_PER_MINUTE` defaults to 120
 and is independent of the enquiry limit.
 
 Send the same `correlationId` and a separate UUIDv4 `submissionId` as query
-parameters on the enquiry POST. Retain both on an unchanged retry. Missing,
+parameters on the enquiry POST. Retain both on an unchanged retry. After an
+edit, generate a fresh submission ID. Send the enquiry even if the journey
+endpoint fails. When observability is off, omit both IDs and events. Missing,
 ambiguous or invalid IDs disable association without changing submission
 validation, duplicate protection or delivery. Client IDs and browser events
-are untrusted analytics data and cannot authorise requests.
+are untrusted and cannot authorise requests.
 
 ## Grafana and OpenTelemetry
 
@@ -33,11 +37,15 @@ Use `journey.sequence` to order the browser events, which may arrive out of orde
 
 | `journey.event` | Span name | Recorded when |
 | --- | --- | --- |
-| `form-visited` | `contact.journey` | The host reports visibility and consent through the widget. |
-| `form-started` | `contact.journey` | The visitor first edits the form. |
-| `form-submitted` | `contact.journey` | The widget attempts a submission. |
+| `feature-seen` | `contact.journey` | The widget receives its first consented visit signal. |
 | `api-received` | `contact.request` | The API receives a tracked submission, before body validation. |
 | `email-accepted` | `contact.submit` | Brevo responds with HTTP 201. This does not confirm inbox delivery. |
+| `feature-complete` | `contact.journey` | The widget receives a 2xx enquiry response. |
+| `feature-failed` | `contact.journey` | The widget receives a non-2xx response or the request fails. |
+
+The widget reports one result per attempt. A failed request can reflect a lost
+response after the provider accepted the email. Only the API records
+`api-received` and `email-accepted`.
 
 A successful submission records both server milestones. They live on different
 spans so that acceptance cannot overwrite receipt. The `contact.submit` route

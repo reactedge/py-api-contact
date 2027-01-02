@@ -48,25 +48,44 @@ def test_otlp_grpc_flushes_on_shutdown(settings, monkeypatch) -> None:
 def test_exported_journey(settings, providers, payload, monkeypatch) -> None:
     ids = {"correlationId": str(uuid4()), "submissionId": str(uuid4())}
     headers = {"origin": "https://flowers.test"}
-    events = ["form-visited", "form-started", "form-submitted"]
+
+    def record(client: TestClient, event: str, sequence: int) -> None:
+        body = {"event": event, "sequence": sequence, "correlationId": ids["correlationId"]}
+        assert client.post("/contact/events/contact", json=body).status_code == 204
+
     with collect_otlp(settings, monkeypatch) as batches:
         app = create_app(settings, transport=httpx.MockTransport(providers.dispatch))
         with TestClient(app, headers=headers) as client:
-            for sequence, event in enumerate(events, 1):
-                body = {"event": event, "sequence": sequence, "correlationId": ids["correlationId"]}
-                assert client.post("/contact/events/contact", json=body).status_code == 204
-            assert client.post("/contact/send/message", params=ids, json=payload).status_code == 200
-    milestones = {}
+            record(client, "feature-seen", 1)
+            providers.verification = httpx.Response(200, json={"success": False})
+            assert client.post("/contact/send/message", params=ids, json=payload).status_code == 403
+            record(client, "feature-failed", 2)
+            providers.verification = None
+            retry = {**payload, "turnstileToken": "fresh-token"}
+            assert client.post("/contact/send/message", params=ids, json=retry).status_code == 200
+            record(client, "feature-complete", 3)
+    assert len(providers.tokens) == 2 and len(providers.emails) == 1
+    assert payload["turnstileToken"] not in str(batches)
+    assert retry["turnstileToken"] not in str(batches)
+    assert_exported_milestones(batches, ids)
+
+
+def assert_exported_milestones(batches, ids) -> None:
+    milestones = []
     for batch in batches:
         for scope in batch.scope_spans:
             for span in scope.spans:
                 attrs = {entry.key: entry.value.string_value for entry in span.attributes}
                 assert attrs["correlation.id"] == ids["correlationId"]
                 if "journey.event" in attrs:
-                    milestones[attrs["journey.event"]] = span.name
-    assert milestones == {
-        **dict.fromkeys(events, "contact.journey"),
-        "api-received": "contact.request",
-        "email-accepted": "contact.submit",
-    }
-    assert payload["turnstileToken"] not in str(batches)
+                    milestones.append((attrs["journey.event"], span.name))
+                if span.name == "contact.submit":
+                    assert attrs["submission.id"] == ids["submissionId"]
+    assert sorted(milestones) == [
+        ("api-received", "contact.request"),
+        ("api-received", "contact.request"),
+        ("email-accepted", "contact.submit"),
+        ("feature-complete", "contact.journey"),
+        ("feature-failed", "contact.journey"),
+        ("feature-seen", "contact.journey"),
+    ]

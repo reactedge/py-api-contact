@@ -17,6 +17,8 @@ Check `curl http://127.0.0.1:8001/status` with the sample's empty prefix. The ex
 
 [capability.json](capability.json) maps each capability available to a Next.js app to the tests that verify it. For example, run `uv run --frozen pytest tests/test_routes.py::test_prefix_and_status` to check service status.
 
+For optional [Contactus observability](JOURNEY.md), use `POST /events/contact` under the same service prefix as `POST /send/message`. The widget sends visit and submission results to the API. The host handles GA4 analytics separately.
+
 ## Try sending a message with curl
 
 Start the [local test server](tests/curl_server.py) from the repository root. It uses fake Turnstile and Brevo responses, so no email leaves your machine. It listens on port 8002 and discards its temporary database when stopped.
