@@ -9,24 +9,23 @@ EVENTS = "/contact/events/contact"
 SUBMIT = "/contact/send/message"
 HEADERS = {"Origin": "https://flowers.test"}
 IDS = {"correlationId": str(uuid4()), "submissionId": str(uuid4())}
-VISIT = {"event": "form-visited", "sequence": 1, "correlationId": IDS["correlationId"]}
+VISIT = {"event": "feature-seen", "sequence": 1, "correlationId": IDS["correlationId"]}
 
 
 def test_complete_journey(client, providers, payload) -> None:
-    stages = ["form-visited", "form-started", "form-submitted"]
-    for sequence, event in enumerate(stages, 1):
-        body = {**VISIT, "event": event, "sequence": sequence}
-        assert client.post(EVENTS, headers=HEADERS, json=body).status_code == 204
+    assert client.post(EVENTS, headers=HEADERS, json=VISIT).status_code == 204
     assert not providers.tokens and not providers.emails
     response = client.post(SUBMIT, headers=HEADERS, params=IDS, json=payload)
+    assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+    complete = {**VISIT, "event": "feature-complete", "sequence": 2}
+    assert client.post(EVENTS, headers=HEADERS, json=complete).status_code == 204
     spans = providers.spans.get_finished_spans()
-    assert len(spans) == 9
+    assert len(spans) == 7
     for span in spans:
         assert span.attributes["correlation.id"] == IDS["correlationId"]
         assert "private-token" not in span.to_json()
-    routes = providers.finished_spans("contact.journey")
-    routes += providers.finished_spans("contact.submit")
+    routes = [span for span in spans if span.name in {"contact.journey", "contact.submit"}]
     requests = providers.finished_spans("contact.request")
     for route, request in zip(routes, requests, strict=True):
         assert route.parent.span_id == request.context.span_id
@@ -35,18 +34,24 @@ def test_complete_journey(client, providers, payload) -> None:
     events = [
         event for route in routes for event in route.events if not event.name.startswith("contact.")
     ]
-    assert [event.name for event in events] == stages + ["api-received", "email-accepted"]
-    assert [e.attributes["contact.journey.sequence"] for e in events[:3]] == [1, 2, 3]
+    assert [event.name for event in events] == [
+        "feature-seen",
+        "api-received",
+        "email-accepted",
+        "feature-complete",
+    ]
     assert len(providers.tokens) == len(providers.emails) == 1
 
 
 def test_ordered_journey_attributes(client, providers) -> None:
-    for sequence, event in enumerate(["form-visited", "form-started", "form-submitted"], 1):
+    for sequence, event in enumerate(["feature-seen", "feature-failed", "feature-complete"], 1):
         body = {**VISIT, "event": event, "sequence": sequence}
         assert client.post(EVENTS, headers=HEADERS, json=body).status_code == 204
         route = providers.finished_span("contact.journey")
         assert route.attributes["journey.event"] == event
         assert route.attributes["journey.sequence"] == sequence
+        (milestone,) = [item for item in route.events if item.name == event]
+        assert milestone.attributes["contact.journey.sequence"] == sequence
         assert "journey.event" not in providers.finished_span("contact.request").attributes
     assert not providers.emails and not providers.tokens
 
@@ -77,7 +82,11 @@ def test_submission_trace(client, providers, payload) -> None:
     [
         {"event": "api-received"},
         {"event": "email-accepted"},
-        {"event": "form_started"},
+        {"event": "form-visited"},
+        {"event": "form-started"},
+        {"event": "form-submitted"},
+        {"event": "form_start"},
+        {"event": "form_submit"},
         {"sequence": True},
         {"sequence": 0},
         {"sequence": "1"},
@@ -88,6 +97,7 @@ def test_submission_trace(client, providers, payload) -> None:
 def test_invalid_milestone(client, providers, changes) -> None:
     response = client.post(EVENTS, headers=HEADERS, json={**VISIT, **changes})
     assert response.status_code == 400
+    assert response.json() == {"error": "Invalid payload", "reason": "invalid-payload"}
     for span in providers.spans.get_finished_spans():
         assert "private-token" not in response.text + span.to_json()
         assert "journey.event" not in span.attributes
