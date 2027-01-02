@@ -2,9 +2,10 @@
 
 Configure `integrations.contactusApi.journeyUrl` with the path `/events/contact`
 under the same service prefix as `/send/message`. Both POSTs require an allowed
-browser Origin for correlation. When observability is enabled and the host
-signals visibility and consent through `form-seen`, the widget sends this first
-event to the journey endpoint.
+browser Origin for correlation. Once the form is visible and the visitor has
+consented to the enabled channels, the host dispatches `feature-seen` on the
+mounted widget. With observability enabled, the widget posts the following
+event once per mount.
 
 ```json
 {"event":"feature-seen","correlationId":"0530776d-32b9-4b79-9002-968ce78bda9a","sequence":1}
